@@ -1,0 +1,225 @@
+//
+//  CompanionSession.swift
+//  CaPowHr (iOS companion)
+//
+//  Receives the mirrored workout session from the watch, feeds snapshots
+//  into `CompanionRideState`, starts rides on the watch, and asks for Health
+//  permissions (docs/specs/ios-companion.md, AC16, AC21, AC22, AC29).
+//
+
+import Foundation
+import HealthKit
+#if DEBUG
+import os
+
+enum PhoneLog {
+    static let companion = Logger(subsystem: "capowhr", category: "companion")
+    static let zones = Logger(subsystem: "capowhr", category: "zones")
+}
+#endif
+
+final class CompanionSession: NSObject, ObservableObject {
+    let healthStore = HKHealthStore()
+    let hrBroadcaster = BLEHeartRateBroadcaster()
+
+    private static let broadcastHeartRateKey = "broadcastHeartRateEnabled"
+
+    @Published private(set) var state = CompanionRideState()
+    /// Whether the iPhone broadcasts Watch HR over BLE (0x180D) during active rides.
+    @Published var isHeartRateBroadcastEnabled: Bool = {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: CompanionSession.broadcastHeartRateKey) == nil { return true }
+        return defaults.bool(forKey: CompanionSession.broadcastHeartRateKey)
+    }() {
+        didSet {
+            UserDefaults.standard.set(isHeartRateBroadcastEnabled, forKey: Self.broadcastHeartRateKey)
+            syncHeartRateBroadcaster()
+        }
+    }
+    /// Shown on the start screen when the watch couldn't be started (AC22).
+    @Published var startError: String?
+
+    /// Called on the main thread when a mirrored ride ends (AC13 refresh).
+    var onRideEnded: (() -> Void)?
+
+    private var mirroredSession: HKWorkoutSession?
+    private var tickTimer: Timer?
+
+    // MARK: - Launch
+
+    /// Must run at launch: the system may launch the app in the background
+    /// just to deliver a mirrored session (AC21).
+    func activate() {
+        healthStore.workoutSessionMirroringStartHandler = { [weak self] session in
+            DispatchQueue.main.async { self?.attach(session) }
+        }
+        #if DEBUG
+        scheduleDebugAutoStart()
+        #endif
+    }
+
+    /// Phone-side Health permissions (AC16). Shows the sheet only the first time.
+    func requestAuthorization() async {
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        let share: Set<HKSampleType> = [HKObjectType.workoutType()]
+        let read: Set<HKObjectType> = [
+            HKObjectType.workoutType(),
+            HKQuantityType(.cyclingPower),
+            HKQuantityType(.cyclingFunctionalThresholdPower)
+        ]
+        do {
+            try await healthStore.requestAuthorization(toShare: share, read: read)
+        } catch {
+            #if DEBUG
+            PhoneLog.companion.error("health authorization failed: \(error.localizedDescription, privacy: .public)")
+            #endif
+        }
+    }
+
+    // MARK: - Start a ride on the watch (AC22)
+
+    func startRide(_ kind: PhoneWorkoutKind) {
+        startError = nil
+        healthStore.startWatchApp(with: kind.configuration) { [weak self] success, error in
+            #if DEBUG
+            PhoneLog.companion.notice("startWatchApp \(kind.rawValue, privacy: .public): success=\(success, privacy: .public) \(error?.localizedDescription ?? "", privacy: .public)")
+            #endif
+            guard !success else { return }
+            DispatchQueue.main.async {
+                self?.startError = "Couldn't reach the watch: \(error?.localizedDescription ?? "unknown error")"
+            }
+        }
+    }
+
+    // MARK: - Mirrored session
+
+    private func attach(_ session: HKWorkoutSession) {
+        mirroredSession = session
+        session.delegate = self
+        state.mirroringStarted(at: Date())
+        syncHeartRateBroadcaster()
+        startTicking()
+        #if DEBUG
+        PhoneLog.companion.notice("mirrored session received")
+        #endif
+    }
+
+    private func startTicking() {
+        tickTimer?.invalidate()
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.state.tick(now: Date())
+            self.syncHeartRateBroadcaster()
+        }
+    }
+
+    private func endRide() {
+        guard state.keepsScreenAwake else { return }
+        state.sessionEnded()
+        syncHeartRateBroadcaster()
+        tickTimer?.invalidate()
+        tickTimer = nil
+        mirroredSession = nil
+        #if DEBUG
+        PhoneLog.companion.notice("ride ended")
+        #endif
+        onRideEnded?()
+    }
+
+    /// "Done" on the ended screen: back to the start screen.
+    func dismissEndedRide() {
+        if case .ended = state.phase {
+            state = CompanionRideState()
+            syncHeartRateBroadcaster()
+        }
+    }
+
+    private func syncHeartRateBroadcaster() {
+        let decision = HeartRateBroadcastPolicy.decide(
+            enabled: isHeartRateBroadcastEnabled,
+            phase: state.phase
+        )
+        hrBroadcaster.apply(decision)
+    }
+
+    // MARK: - Simulator stand-in for mirroring (AC33)
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// A WatchConnectivity message from the simulated watch, treated like
+    /// mirrored-session data.
+    func receiveSimulatorMessage(_ message: [String: Any]) {
+        if message[SimulatorCompanionTransport.endedKey] != nil {
+            endRide()
+            return
+        }
+        guard let data = message[SimulatorCompanionTransport.snapshotKey] as? Data,
+              let snapshot = LiveRideSnapshot.decode(data) else { return }
+        switch state.phase {
+        case .idle, .ended:
+            state.mirroringStarted(at: Date())
+            startTicking()
+        case .waiting, .live, .stale:
+            break
+        }
+        PhoneLog.companion.notice("debug transport received")
+        state.receive(snapshot, at: Date())
+        syncHeartRateBroadcaster()
+    }
+    #endif
+
+    // MARK: - Debug feed (AC25)
+
+    #if DEBUG
+    /// Lets the demo feed drive the same state the mirrored session drives.
+    func applyDemo(_ apply: (inout CompanionRideState) -> Void) {
+        apply(&state)
+        syncHeartRateBroadcaster()
+    }
+
+    private func scheduleDebugAutoStart() {
+        guard let raw = UserDefaults.standard.string(forKey: "autoStartWatch"),
+              let kind = PhoneWorkoutKind(rawValue: raw) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            PhoneLog.companion.notice("autoStartWatch: \(kind.rawValue, privacy: .public)")
+            self?.startRide(kind)
+        }
+    }
+    #endif
+}
+
+// MARK: - HKWorkoutSessionDelegate (called on a background queue)
+
+extension CompanionSession: HKWorkoutSessionDelegate {
+    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
+        guard toState == .ended || toState == .stopped else { return }
+        DispatchQueue.main.async { self.endRide() }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        #if DEBUG
+        PhoneLog.companion.error("mirrored session failed: \(error.localizedDescription, privacy: .public)")
+        #endif
+        DispatchQueue.main.async { self.endRide() }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+        let snapshots = data.compactMap(LiveRideSnapshot.decode)
+        #if DEBUG
+        PhoneLog.companion.notice("received snapshots=\(snapshots.count, privacy: .public) of \(data.count, privacy: .public)")
+        #endif
+        DispatchQueue.main.async {
+            let now = Date()
+            for snapshot in snapshots {
+                self.state.receive(snapshot, at: now)
+            }
+            self.syncHeartRateBroadcaster()
+        }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
+        // Temporary disconnects show as "Waiting for watch…" via the stale timer.
+        #if DEBUG
+        PhoneLog.companion.notice("mirroring disconnected: \(error?.localizedDescription ?? "no error", privacy: .public)")
+        #endif
+    }
+}

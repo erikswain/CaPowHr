@@ -1,5 +1,8 @@
 import Foundation
 import HealthKit
+#if DEBUG
+import os
+#endif
 
 protocol HealthKitManagerDelegate: AnyObject {
     func hkDidUpdateHeartRate(_ bpm: Double)
@@ -9,7 +12,23 @@ protocol HealthKitManagerDelegate: AnyObject {
     func hkDidUpdateActiveEnergy(_ kcal: Double)
     /// The workout session failed or ended without the app asking it to.
     func hkWorkoutSessionDidFail(_ message: String)
+    /// The live zone changed (watchOS 27+). `reading.index` is 1-based.
+    func hkDidUpdateZone(_ reading: ZoneReading, kind: WorkoutZoneKind)
 }
+
+/// Which measurement a live zone update is for (ios-companion AC15).
+enum WorkoutZoneKind {
+    case heartRate
+    case cyclingPower
+}
+
+#if DEBUG
+/// DEBUG logs for the iPhone companion (ios-companion AC14, AC17, AC18).
+enum CompanionDebugLog {
+    static let companion = Logger(subsystem: "capowhr", category: "companion")
+    static let zones = Logger(subsystem: "capowhr", category: "zones")
+}
+#endif
 
 final class HealthKitManager: NSObject {
     weak var delegate: HealthKitManagerDelegate?
@@ -21,6 +40,10 @@ final class HealthKitManager: NSObject {
     /// if the machine turns out to report its own energy.
     private var liveDataSource: HKLiveWorkoutDataSource?
     private var heartRateQuery: HKAnchoredObjectQuery?
+    /// True once the session is mirrored to the iPhone (ios-companion AC17).
+    private(set) var isMirroring = false
+    /// Mirroring was asked for; it starts once the session is running.
+    private var wantsMirroring = false
 
     // MARK: - Write throttling (avoid spamming HealthKit at BLE notification rate)
     private var lastPowerWriteAt: Date?
@@ -30,27 +53,50 @@ final class HealthKitManager: NSObject {
     private let minWriteInterval: TimeInterval = 1.0
 
     // MARK: - Authorization
+    /// Quantity types CaPowHr asks to write, besides the workout itself (cycling-speed AC4).
+    static let writeQuantityTypeIdentifiers: [HKQuantityTypeIdentifier] = [
+        .heartRate,
+        .cyclingPower,
+        .cyclingCadence,
+        .activeEnergyBurned,
+        .distanceCycling,
+        .distanceWalkingRunning,
+        .runningSpeed,
+        .walkingSpeed,
+        .cyclingSpeed
+    ]
+
+    /// The Health quantity type for a speed sample (cycling-speed AC3, AC5).
+    static func speedTypeIdentifier(for kind: SpeedSampleKind) -> HKQuantityTypeIdentifier {
+        switch kind {
+        case .cycling: return .cyclingSpeed
+        case .running: return .runningSpeed
+        case .walking: return .walkingSpeed
+        }
+    }
+
     func requestAuthorization() {
         guard HKHealthStore.isHealthDataAvailable() else {
             print("HealthKit is not available on this device")
             return
         }
 
+        // Energy read access matches Apple's workout sample code: the live data
+        // source's active and basal energy estimates may not be collected without it
+        // (calorie-fix AC24).
+        // Cycling power read access is needed for live power-zone updates
+        // (ios-companion AC16).
         let typesToRead: Set<HKObjectType> = [
-            HKObjectType.quantityType(forIdentifier: .heartRate)!
+            HKObjectType.quantityType(forIdentifier: .heartRate)!,
+            HKObjectType.quantityType(forIdentifier: .activeEnergyBurned)!,
+            HKObjectType.quantityType(forIdentifier: .basalEnergyBurned)!,
+            HKObjectType.quantityType(forIdentifier: .cyclingPower)!
         ]
 
-        let typesToWrite: Set<HKSampleType> = [
-            HKObjectType.workoutType(),
-            HKObjectType.quantityType(forIdentifier: .heartRate)!,
-            HKObjectType.quantityType(forIdentifier: .cyclingPower)!,
-            HKObjectType.quantityType(forIdentifier: .cyclingCadence)!,
-            HKObjectType.quantityType(forIdentifier: .activeEnergyBurned)!,
-            HKObjectType.quantityType(forIdentifier: .distanceCycling)!,
-            HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning)!,
-            HKObjectType.quantityType(forIdentifier: .runningSpeed)!,
-            HKObjectType.quantityType(forIdentifier: .walkingSpeed)!
-        ]
+        var typesToWrite: Set<HKSampleType> = [HKObjectType.workoutType()]
+        for identifier in Self.writeQuantityTypeIdentifiers {
+            typesToWrite.insert(HKQuantityType(identifier))
+        }
 
         healthStore.requestAuthorization(toShare: typesToWrite, read: typesToRead) { success, error in
             if let error = error {
@@ -86,12 +132,14 @@ final class HealthKitManager: NSObject {
     }
 
     // MARK: - Workout lifecycle
+    /// `customPowerZoneBoundaries`: watts for custom cycling power zones, set
+    /// before collection begins on watchOS 27+ (ios-companion AC14); nil = none.
     func beginWorkout(configuration: HKWorkoutConfiguration = {
         let c = HKWorkoutConfiguration()
         c.activityType = .cycling
         c.locationType = .indoor
         return c
-    }(), completion: @escaping (Bool, Error?) -> Void) {
+    }(), customPowerZoneBoundaries: [Double]? = nil, completion: @escaping (Bool, Error?) -> Void) {
         do {
             let session = try HKWorkoutSession(healthStore: healthStore, configuration: configuration)
             let builder = session.associatedWorkoutBuilder()
@@ -121,11 +169,85 @@ final class HealthKitManager: NSObject {
             builder.delegate = self
             session.delegate = self
             session.startActivity(with: Date())
-            builder.beginCollection(withStart: Date()) { success, error in
-                completion(success, error)
+            let beginCollection = {
+                builder.beginCollection(withStart: Date()) { success, error in
+                    completion(success, error)
+                }
             }
+            if let boundaries = customPowerZoneBoundaries {
+                if #available(watchOS 27.0, *) {
+                    // Custom zones must be set before collection begins.
+                    Task {
+                        await Self.applyCustomPowerZones(boundaries, to: builder)
+                        beginCollection()
+                    }
+                    return
+                }
+            }
+            beginCollection()
         } catch {
             completion(false, error)
+        }
+    }
+
+    @available(watchOS 27.0, *)
+    private static func applyCustomPowerZones(_ boundaries: [Double], to builder: HKLiveWorkoutBuilder) async {
+        let powerType = HKQuantityType(.cyclingPower)
+        let quantities = boundaries.map { HKQuantity(unit: .watt(), doubleValue: $0) }
+        do {
+            let configuration = try HKWorkoutZoneConfiguration(quantityType: powerType, zoneBoundaries: quantities)
+            try await builder.setCustomZoneConfiguration(configuration, for: powerType)
+            #if DEBUG
+            CompanionDebugLog.zones.notice("custom power zones set: \(boundaries.map { Int($0) }, privacy: .public)")
+            #endif
+        } catch {
+            // The ride still records; it just has no custom power zones.
+            #if DEBUG
+            CompanionDebugLog.zones.error("custom power zones failed: \(error.localizedDescription, privacy: .public)")
+            #endif
+        }
+    }
+
+    // MARK: - Mirroring to the iPhone (ios-companion AC17, AC18)
+
+    /// Mirrors the current session to the paired iPhone. Failure (or no phone)
+    /// is logged and changes nothing else.
+    func startMirroring() {
+        wantsMirroring = true
+        if workoutSession?.state == .running {
+            beginMirroringIfWanted()
+        }
+        // Otherwise the session delegate starts it on the change to .running:
+        // mirroring requested before the session runs can fail on devices.
+    }
+
+    private func beginMirroringIfWanted() {
+        guard wantsMirroring, let session = workoutSession else { return }
+        wantsMirroring = false
+        session.startMirroringToCompanionDevice { [weak self] success, error in
+            DispatchQueue.main.async { self?.isMirroring = success }
+            #if DEBUG
+            if success {
+                CompanionDebugLog.companion.notice("mirroring started")
+            } else {
+                CompanionDebugLog.companion.error("mirroring failed: \(error?.localizedDescription ?? "unknown", privacy: .public)")
+            }
+            #endif
+        }
+    }
+
+    /// Sends data to the mirrored session on the iPhone, if there is one.
+    /// Errors are logged and never affect recording.
+    func sendToCompanion(_ data: Data) {
+        guard isMirroring, let session = workoutSession else { return }
+        session.sendToRemoteWorkoutSession(data: data) { success, error in
+            #if DEBUG
+            if success {
+                CompanionDebugLog.companion.notice("sent snapshot bytes=\(data.count, privacy: .public)")
+            } else {
+                CompanionDebugLog.companion.error("send failed: \(error?.localizedDescription ?? "unknown", privacy: .public)")
+            }
+            #endif
         }
     }
 
@@ -153,7 +275,12 @@ final class HealthKitManager: NSObject {
     }
 
     func finishWorkout(completion: @escaping (Bool, Error?) -> Void) {
-        workoutBuilder?.finishWorkout { _, error in
+        workoutBuilder?.finishWorkout { workout, error in
+            #if DEBUG
+            let savedKcal = workout?.statistics(for: HKQuantityType(.activeEnergyBurned))?
+                .sumQuantity()?.doubleValue(for: .kilocalorie())
+            EnergyDebugLog.logger.notice("finishWorkout: saved=\(workout != nil, privacy: .public) activeEnergyKcal=\(savedKcal ?? -1, privacy: .public)")
+            #endif
             if let error = error {
                 print("Error finishing workout: \(error.localizedDescription)")
                 completion(false, error)
@@ -163,6 +290,10 @@ final class HealthKitManager: NSObject {
             self.workoutBuilder = nil
             self.workoutSession = nil
             self.liveDataSource = nil
+            DispatchQueue.main.async {
+                self.isMirroring = false
+                self.wantsMirroring = false
+            }
         }
     }
 
@@ -171,6 +302,8 @@ final class HealthKitManager: NSObject {
         workoutBuilder = nil
         workoutSession = nil
         liveDataSource = nil
+        isMirroring = false
+        wantsMirroring = false
     }
 
     // MARK: - Heart Rate
@@ -246,12 +379,19 @@ final class HealthKitManager: NSObject {
         }
     }
 
-    func addEnergyBurnedSample(_ kiloCalories: Double, start: Date, end: Date) {
-        guard let type = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) else { return }
+    /// `completion` runs once the sample has been handed to the builder (or at once
+    /// if there's no builder), so callers can order it before `endWorkoutCollection`.
+    func addEnergyBurnedSample(_ kiloCalories: Double, start: Date, end: Date, completion: (() -> Void)? = nil) {
+        guard let builder = workoutBuilder,
+              let type = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) else {
+            completion?()
+            return
+        }
         let quantity = HKQuantity(unit: HKUnit.kilocalorie(), doubleValue: kiloCalories)
         let sample = HKQuantitySample(type: type, quantity: quantity, start: start, end: end)
-        workoutBuilder?.add([sample]) { _, error in
+        builder.add([sample]) { _, error in
             if let error = error { print("Error adding energy sample: \(error.localizedDescription)") }
+            completion?()
         }
     }
 
@@ -267,11 +407,11 @@ final class HealthKitManager: NSObject {
         }
     }
 
-    func addSpeedSample(_ metersPerSecond: Double, isRunning: Bool) {
+    func addSpeedSample(_ metersPerSecond: Double, kind: SpeedSampleKind) {
         let now = Date()
         if let last = lastSpeedWriteAt, now.timeIntervalSince(last) < minWriteInterval { return }
         lastSpeedWriteAt = now
-        let identifier: HKQuantityTypeIdentifier = isRunning ? .runningSpeed : .walkingSpeed
+        let identifier = Self.speedTypeIdentifier(for: kind)
         guard let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return }
         let quantity = HKQuantity(unit: HKUnit.meter().unitDivided(by: HKUnit.second()), doubleValue: metersPerSecond)
         let sample = HKQuantitySample(type: type, quantity: quantity, start: now, end: now)
@@ -296,6 +436,27 @@ extension HealthKitManager: HKLiveWorkoutBuilderDelegate {
     func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {
         // Pause/resume/lap markers are driven from WorkoutManager; nothing to do here.
     }
+
+    /// Live zone changes (ios-companion AC15). HealthKit's zone index is
+    /// zero-based; `ZoneReading` is 1-based.
+    @available(watchOS 27.0, *)
+    func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didUpdateWorkoutZone zoneUpdate: HKLiveWorkoutZoneUpdate) {
+        guard let zone = zoneUpdate.currentZoneDuration?.zone,
+              let configuration = zoneUpdate.zoneGroup?.configuration else { return }
+        let kind: WorkoutZoneKind
+        if configuration.quantityType == HKQuantityType(.heartRate) {
+            kind = .heartRate
+        } else if configuration.quantityType == HKQuantityType(.cyclingPower) {
+            kind = .cyclingPower
+        } else {
+            return
+        }
+        let reading = ZoneReading(index: zone.index + 1, count: configuration.zones.count)
+        #if DEBUG
+        CompanionDebugLog.zones.notice("zone update \(kind == .heartRate ? "hr" : "power", privacy: .public) Z\(reading.index, privacy: .public)/\(reading.count, privacy: .public)")
+        #endif
+        DispatchQueue.main.async { self.delegate?.hkDidUpdateZone(reading, kind: kind) }
+    }
 }
 
 // MARK: - HKWorkoutSessionDelegate
@@ -307,6 +468,16 @@ extension HealthKitManager: HKWorkoutSessionDelegate {
         date: Date
     ) {
         print("Workout session state: \(fromState.rawValue) -> \(toState.rawValue)")
+        if toState == .running {
+            DispatchQueue.main.async { self.beginMirroringIfWanted() }
+        }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
+        DispatchQueue.main.async { self.isMirroring = false }
+        #if DEBUG
+        CompanionDebugLog.companion.notice("mirroring disconnected: \(error?.localizedDescription ?? "no error", privacy: .public)")
+        #endif
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {

@@ -24,27 +24,37 @@ enum DistanceUnit: String, CaseIterable, Identifiable {
 
 /// Who writes `activeEnergyBurned` for a workout.
 enum CalorieSource: String, CaseIterable, Identifiable {
-    /// Apple's heart-rate-informed estimate, collected by `HKLiveWorkoutDataSource`.
-    /// This is what the Move ring shows live, so it is the default.
+    /// Apple's estimate, collected by `HKLiveWorkoutDataSource`. For indoor cycling
+    /// it can collect nothing at all (calorie-fix spec).
     case appleWatch
     /// The machine's FTMS Expended Energy counter, written by CaPowHr.
     case equipment
+    /// Energy integrated from the bike's reported power (cycling only). The default.
+    case power
 
     var id: String { rawValue }
+
+    /// The source for a stored raw value; unset or unknown values get the default.
+    static func resolve(storedRawValue: String?) -> CalorieSource {
+        storedRawValue.flatMap(CalorieSource.init(rawValue:)) ?? .power
+    }
 
     var displayName: String {
         switch self {
         case .appleWatch: return "Apple Watch"
         case .equipment: return "Equipment"
+        case .power: return "Power"
         }
     }
 
     var explanation: String {
         switch self {
         case .appleWatch:
-            return "Uses your heart rate. Matches the Move ring."
+            return "Apple's estimate. Can read near zero on an indoor bike."
         case .equipment:
             return "Uses the machine's own counter, which often reads low."
+        case .power:
+            return "Uses the bike's watts. Best for indoor cycling."
         }
     }
 }
@@ -66,8 +76,10 @@ enum WorkoutSaveMode: String, CaseIterable, Identifiable {
 enum AppSettings {
     /// App Group shared with the complications extension (a separate process with
     /// its own UserDefaults domain — anything the complication needs must go here).
-    static let appGroupIdentifier = "group.com.MulcahyHeavyIndustries.CaPowHr"
-    static let sharedDefaults = UserDefaults(suiteName: appGroupIdentifier)
+    /// Comes from the build (Config/Identity.xcconfig → Info.plist); nil only if
+    /// the build didn't set it, which loses the complication mirror, nothing else.
+    static let appGroupIdentifier: String? = AppIdentity.appGroup(in: Bundle.main.infoDictionary)
+    static let sharedDefaults = appGroupIdentifier.flatMap { UserDefaults(suiteName: $0) }
 
     static let heartRateSourceKey = "heartRateSource"
     static let distanceUnitKey = "distanceUnit"
@@ -76,6 +88,28 @@ enum AppSettings {
     static let lastWorkoutTypeKey = "lastWorkoutType"
     static let fitExportEnabledKey = "fitExportEnabled"
     static let calorieSourceKey = "calorieSource"
+    /// JSON `PowerZoneContext` received from the iPhone (ios-companion AC12).
+    static let powerZoneContextKey = "powerZoneContext"
+
+    /// The last power-zone context the iPhone sent; nil if none or unreadable.
+    static var powerZoneContext: PowerZoneContext? {
+        get { powerZoneContext(in: .standard) }
+        set { setPowerZoneContext(newValue, in: .standard) }
+    }
+
+    static func powerZoneContext(in defaults: UserDefaults) -> PowerZoneContext? {
+        guard let data = defaults.data(forKey: powerZoneContextKey) else { return nil }
+        return PowerZoneContext.decode(data)
+    }
+
+    /// Stores the context as JSON under `powerZoneContextKey`; nil removes it.
+    static func setPowerZoneContext(_ context: PowerZoneContext?, in defaults: UserDefaults) {
+        if let context {
+            defaults.set(context.encoded(), forKey: powerZoneContextKey)
+        } else {
+            defaults.removeObject(forKey: powerZoneContextKey)
+        }
+    }
 
     static var distanceUnit: DistanceUnit {
         get {
@@ -89,8 +123,7 @@ enum AppSettings {
 
     static var calorieSource: CalorieSource {
         get {
-            let raw = UserDefaults.standard.string(forKey: calorieSourceKey) ?? CalorieSource.appleWatch.rawValue
-            return CalorieSource(rawValue: raw) ?? .appleWatch
+            CalorieSource.resolve(storedRawValue: UserDefaults.standard.string(forKey: calorieSourceKey))
         }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: calorieSourceKey)

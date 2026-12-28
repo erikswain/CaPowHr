@@ -1,0 +1,113 @@
+import Foundation
+import Testing
+@testable import CaPowHr_Watch_App
+
+struct HeartRateBroadcastTests {
+
+    private func makeSnapshot(
+        bpm: Double? = 142,
+        hrIsFromWatch: Bool? = true
+    ) -> LiveRideSnapshot {
+        LiveRideSnapshot(
+            sentAt: Date(timeIntervalSince1970: 1000),
+            workoutType: "indoorCycle",
+            distanceUnit: "miles",
+            isPaused: false,
+            elapsedSeconds: 60,
+            powerWatts: 180,
+            heartRateBpm: bpm,
+            cadenceRpm: 88,
+            speedMps: 8.5,
+            distanceMeters: 500,
+            activeKcal: 12,
+            hrZone: ZoneReading(index: 2, count: 5),
+            powerZone: ZoneReading(index: 3, count: 7),
+            powerZoneStatus: .custom,
+            hrIsFromWatch: hrIsFromWatch
+        )
+    }
+
+    // MARK: - HeartRateFrame (0x2A37)
+
+    @Test func frameEncodesUInt8Payload() {
+        #expect(HeartRateFrame.encode(bpm: 142) == Data([0x00, 142]))
+        #expect(HeartRateFrame.encode(bpm: 0) == Data([0x00, 0]))
+        #expect(HeartRateFrame.encode(bpm: 255) == Data([0x00, 255]))
+    }
+
+    @Test func frameEncodesUInt16PayloadAndClamps() {
+        #expect(HeartRateFrame.encode(bpm: 256) == Data([0x01, 0x00, 0x01]))
+        #expect(HeartRateFrame.encode(bpm: 300) == Data([0x01, 0x2C, 0x01]))
+        #expect(HeartRateFrame.encode(bpm: -5) == Data([0x00, 0]))
+        #expect(HeartRateFrame.encode(bpm: 99_999) == Data([0x01, 0xFF, 0xFF]))
+    }
+
+    @Test func bodySensorLocationIsWrist() {
+        #expect(HeartRateFrame.bodySensorLocationWrist == Data([0x02]))
+    }
+
+    // MARK: - HeartRateBroadcastPolicy
+
+    @Test func disabledAlwaysStops() {
+        let live = CompanionRideState.Phase.live(makeSnapshot(bpm: 142, hrIsFromWatch: true))
+        #expect(HeartRateBroadcastPolicy.decide(enabled: false, phase: live) == .stopped)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: false, phase: .waiting) == .stopped)
+    }
+
+    @Test func idleAndEndedStopBroadcasting() {
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .idle) == .stopped)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .ended(makeSnapshot())) == .stopped)
+    }
+
+    @Test func waitingAndStaleWaitWithoutNotifyingStaleBpm() {
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .waiting) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .stale(makeSnapshot())) == .waitingForWatchHR)
+    }
+
+    @Test func liveWatchHeartRateBroadcastsRoundedBpm() {
+        let phase = CompanionRideState.Phase.live(makeSnapshot(bpm: 142.6, hrIsFromWatch: true))
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: phase) == .broadcast(bpm: 143))
+    }
+
+    @Test func equipmentOrUnknownHeartRateIsNotEchoed() {
+        let equipment = CompanionRideState.Phase.live(makeSnapshot(bpm: 142, hrIsFromWatch: false))
+        let unknown = CompanionRideState.Phase.live(makeSnapshot(bpm: 142, hrIsFromWatch: nil))
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: equipment) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: unknown) == .waitingForWatchHR)
+    }
+
+    @Test func invalidOrMissingBpmWaitsForWatchHR() {
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .live(makeSnapshot(bpm: nil))) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .live(makeSnapshot(bpm: 0))) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .live(makeSnapshot(bpm: 19))) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .live(makeSnapshot(bpm: 251))) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .live(makeSnapshot(bpm: .nan))) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .live(makeSnapshot(bpm: .infinity))) == .waitingForWatchHR)
+    }
+
+    @Test func advertisedNameIsTrimmedAndCapped() {
+        #expect(HeartRateBroadcastPolicy.advertisedName("  ") == "CaPowHr")
+        #expect(HeartRateBroadcastPolicy.advertisedName("CaPowHr") == "CaPowHr")
+        #expect(HeartRateBroadcastPolicy.advertisedName("CaPowHr-Watch-Long") == "CaPowHr-Wa")
+    }
+
+    // MARK: - LiveRideSnapshot compatibility
+
+    @Test func snapshotRoundTripsHrIsFromWatch() {
+        let watch = makeSnapshot(bpm: 150, hrIsFromWatch: true)
+        #expect(LiveRideSnapshot.decode(watch.encoded())?.hrIsFromWatch == true)
+
+        let bike = makeSnapshot(bpm: 150, hrIsFromWatch: false)
+        #expect(LiveRideSnapshot.decode(bike.encoded())?.hrIsFromWatch == false)
+    }
+
+    @Test func legacyV1SnapshotWithoutHrIsFromWatchStillDecodes() throws {
+        let json = """
+        {"v":1,"sentAt":1000,"workoutType":"indoorCycle","distanceUnit":"miles","isPaused":false,"elapsedSeconds":10,"heartRateBpm":140,"powerZoneStatus":"ftpPending"}
+        """
+        let decoded = LiveRideSnapshot.decode(Data(json.utf8))
+        #expect(decoded != nil)
+        #expect(decoded?.hrIsFromWatch == nil)
+        #expect(decoded?.heartRateBpm == 140)
+    }
+}

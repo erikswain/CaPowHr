@@ -2,9 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>ITSWatchOnlyContainer</key>
-	<true/>
-	<key>LSApplicationLaunchProhibited</key>
-	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>CaPowHr broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-peripheral</string>
+	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict/>
 </dict>
 </plist>
