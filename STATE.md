@@ -71,7 +71,7 @@ without ANT+ hardware, without idle advertising, and without a Live Activity.
 - All target folders (`CaPowHr`, `Shared`, `CaPowHr Watch App`, `CaPowHr Watch AppTests`, `CaPowHr iOS UITests`, `CaPowHrComplications`) use `PBXFileSystemSynchronizedRootGroup` — add files on disk and avoid hand-editing `project.pbxproj`.
 - Never commit `DEVELOPMENT_TEAM`, Strava credentials, or `Config/*.local.xcconfig`.
 - Never weaken, delete, or skip failing tests to make them pass.
-- Risk paths (see `CLAUDE.md`): `Config/*.xcconfig`, `**/*.entitlements`, `**/Info.plist`, `CaPowHr.xcodeproj/`, `HealthKitManager.swift`, `WorkoutManager.swift`, `AppSettings.swift`, `BluetoothManager.swift`.
+- Risk paths (see `AGENTS.md`): `Config/*.xcconfig`, `**/*.entitlements`, `**/Info.plist`, `CaPowHr.xcodeproj/`, `HealthKitManager.swift`, `WorkoutManager.swift`, `AppSettings.swift`, `BluetoothManager.swift`, `BLEHeartRateBroadcaster.swift`, `HeartRateBroadcastPolicy.swift`, `CompanionSession.swift`.
 - `doudar/grupetto` is intentionally untouched; do not add a custom FTMS opcode unless explicitly requested.
 - HealthKit Workout Mirroring does **not** work between paired simulators (`Remote device is unreachable`); mirroring and BLE `0x180D` advertising must be tested on real devices.
 

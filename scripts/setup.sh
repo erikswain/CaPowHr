@@ -7,7 +7,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 git config core.hooksPath .githooks
-chmod +x .githooks/* scripts/*.sh .claude/hooks/*.sh
+chmod +x .githooks/* scripts/*.sh
 
 for tool in jq xcodebuild xcrun; do
     command -v "$tool" >/dev/null || echo "warning: $tool not found (needed by verify and hooks)"

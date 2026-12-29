@@ -4,7 +4,7 @@
 # Steps: build (= typecheck), iOS companion build, lint, unit tests, and
 # optionally UI tests.
 # Exits non-zero if any step fails. Full output, a timestamp and the commit
-# hash go to .claude/last-verify.log; the summary block at the end of that
+# hash go to build/verify/last-verify.log; the summary block at the end of that
 # log is the evidence pasted into PRs.
 #
 # Usage:
@@ -27,8 +27,8 @@ if [[ -f "$ROOT/scripts/sim-pair.env" ]]; then
 fi
 cd "$ROOT"
 
-LOG="$ROOT/.claude/last-verify.log"
-STATE_DIR="$ROOT/.claude/.verify-state"
+LOG="$ROOT/build/verify/last-verify.log"
+STATE_DIR="$ROOT/build/verify/state"
 PROJECT="CaPowHr.xcodeproj"
 SCHEME="CaPowHr Watch App"
 IOS_SCHEME="CaPowHr"
@@ -263,5 +263,5 @@ if [[ $FAILED -eq 0 ]]; then
     exit 0
 fi
 rm -f "$STATE_DIR/last-pass-fingerprint"
-echo "Full output: .claude/last-verify.log" >&2
+echo "Full output: build/verify/last-verify.log" >&2
 exit 1

@@ -9,7 +9,7 @@ Spec: `docs/specs/<feature>.md`
 none
 
 ## Verification evidence
-<!-- Paste VERBATIM from "=== VERIFY SUMMARY ===" to the end of .claude/last-verify.log.
+<!-- Paste VERBATIM from "=== VERIFY SUMMARY ===" to the end of build/verify/last-verify.log.
      The commit hash must match this PR's HEAD. Do not paraphrase. -->
 ```
 ```
@@ -20,7 +20,7 @@ none
 - Changed assertions: none
 
 ## ⚠️ Human eyeball
-<!-- Risk-path files touched (see CLAUDE.md), one line each, or "none". -->
+<!-- Risk-path files touched (see AGENTS.md), one line each, or "none". -->
 none
 
 ## Reviewer verdict
