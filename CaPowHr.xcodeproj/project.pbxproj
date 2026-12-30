@@ -10,7 +10,7 @@
 		19B1A0C82E78FB0D003B71A0 /* CaPowHr Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 19B1A0C72E78FB0D003B71A0 /* CaPowHr Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		19B1A0F72E78FB0E003B71A0 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 19B1A0F92E78FB0E003B71A0 /* HealthKit.framework */; };
 		19B1A0F82E78FB0E003B71A0 /* CoreBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 19B1A0FA2E78FB0E003B71A0 /* CoreBluetooth.framework */; };
-		19D0A0012FB9B10000A1B2C3 /* CaPowHrComplicationsExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 19D0A0022FB9B10000A1B2C3 /* CaPowHrComplicationsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		19D0A0012FB9B10000A1B2C3 /* CaPowHrComplicationsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 19D0A0022FB9B10000A1B2C3 /* CaPowHrComplicationsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -63,15 +63,15 @@
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		19D0A0032FB9B10000A1B2C3 /* Embed App Extensions */ = {
+		19D0A0032FB9B10000A1B2C3 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				19D0A0012FB9B10000A1B2C3 /* CaPowHrComplicationsExtension.appex in Embed App Extensions */,
+				19D0A0012FB9B10000A1B2C3 /* CaPowHrComplicationsExtension.appex in Embed Foundation Extensions */,
 			);
-			name = "Embed App Extensions";
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -282,7 +282,7 @@
 				19B1A0C32E78FB0D003B71A0 /* Sources */,
 				19B1A0C42E78FB0D003B71A0 /* Frameworks */,
 				19B1A0C52E78FB0D003B71A0 /* Resources */,
-				19D0A0032FB9B10000A1B2C3 /* Embed App Extensions */,
+				19D0A0032FB9B10000A1B2C3 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
@@ -399,7 +399,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2720;
-				LastUpgradeCheck = 1640;
+				LastUpgradeCheck = 2730;
 				TargetAttributes = {
 					19B1A0C02E78FB0D003B71A0 = {
 						CreatedOnToolsVersion = 16.4;
@@ -600,6 +600,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -622,6 +623,7 @@
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -663,6 +665,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -678,6 +681,7 @@
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 			};
 			name = Release;
@@ -785,6 +789,7 @@
 				INFOPLIST_FILE = CaPowHr/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = CaPowHr;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "CaPowHr broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "CaPowHr reads your cycling workouts, power and FTP to set your power zones.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "CaPowHr starts and shows indoor workouts recorded by your Apple Watch.";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -808,6 +813,7 @@
 				INFOPLIST_FILE = CaPowHr/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = CaPowHr;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "CaPowHr broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "CaPowHr reads your cycling workouts, power and FTP to set your power zones.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "CaPowHr starts and shows indoor workouts recorded by your Apple Watch.";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
