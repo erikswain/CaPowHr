@@ -22,7 +22,7 @@ enum HeartRateBroadcastDecision: Equatable {
 enum HeartRateBroadcastPolicy {
     static let validRange = 20...250
     static let maxAdvertisedNameLength = 10
-    static let defaultAdvertisedName = "CaPowHr"
+    static let defaultAdvertisedName = "Tach"
 
     /// Determines broadcaster behavior from the user toggle and ride phase.
     /// Only snapshots explicitly tagged `hrIsFromWatch == true` are broadcast,

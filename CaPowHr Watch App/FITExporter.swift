@@ -3,7 +3,7 @@ import Foundation
 enum FITExporter {
     /// Writes a minimal FIT activity file containing session summary data.
     static func exportWorkout(_ summary: WorkoutSummaryData) throws -> URL {
-        let fileName = "CaPowHr-\(Int(summary.startDate.timeIntervalSince1970)).fit"
+        let fileName = "Tach-\(Int(summary.startDate.timeIntervalSince1970)).fit"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
         let data = buildMinimalFIT(summary: summary)
         try data.write(to: url, options: .atomic)

@@ -699,10 +699,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "CaPowHr Watch App/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = CaPowHr;
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "CaPowHr uses Bluetooth to connect to indoor bikes, treadmills, rowers, and cycling power and cadence sensors for accurate workout tracking.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "CaPowHr reads your heart rate, energy and cycling power during indoor workouts to show them, your training zones and your calories.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "CaPowHr saves your indoor workouts, with heart rate, power, cadence, speed, distance, and calories.";
+				INFOPLIST_KEY_CFBundleDisplayName = Tach;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Tach uses Bluetooth to connect to indoor bikes, treadmills, rowers, and cycling power and cadence sensors for accurate workout tracking.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tach reads your heart rate, energy and cycling power during indoor workouts to show them, your training zones and your calories.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tach saves your indoor workouts, with heart rate, power, cadence, speed, distance, and calories.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKBackgroundModes = "workout-processing";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(CAPOWHR_BUNDLE_PREFIX).CaPowHr";
@@ -744,10 +744,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "CaPowHr Watch App/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = CaPowHr;
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "CaPowHr uses Bluetooth to connect to indoor bikes, treadmills, rowers, and cycling power and cadence sensors for accurate workout tracking.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "CaPowHr reads your heart rate, energy and cycling power during indoor workouts to show them, your training zones and your calories.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "CaPowHr saves your indoor workouts, with heart rate, power, cadence, speed, distance, and calories.";
+				INFOPLIST_KEY_CFBundleDisplayName = Tach;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Tach uses Bluetooth to connect to indoor bikes, treadmills, rowers, and cycling power and cadence sensors for accurate workout tracking.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tach reads your heart rate, energy and cycling power during indoor workouts to show them, your training zones and your calories.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tach saves your indoor workouts, with heart rate, power, cadence, speed, distance, and calories.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKBackgroundModes = "workout-processing";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(CAPOWHR_BUNDLE_PREFIX).CaPowHr";
@@ -787,11 +787,11 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = CaPowHr/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CaPowHr;
+				INFOPLIST_KEY_CFBundleDisplayName = Tach;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "CaPowHr broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "CaPowHr reads your cycling workouts, power and FTP to set your power zones.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "CaPowHr starts and shows indoor workouts recorded by your Apple Watch.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Tach broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tach reads your cycling workouts, power and FTP to set your power zones.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tach starts and shows indoor workouts recorded by your Apple Watch.";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(CAPOWHR_BUNDLE_PREFIX).CaPowHr";
@@ -811,11 +811,11 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = CaPowHr/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CaPowHr;
+				INFOPLIST_KEY_CFBundleDisplayName = Tach;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "CaPowHr broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "CaPowHr reads your cycling workouts, power and FTP to set your power zones.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "CaPowHr starts and shows indoor workouts recorded by your Apple Watch.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Tach broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tach reads your cycling workouts, power and FTP to set your power zones.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tach starts and shows indoor workouts recorded by your Apple Watch.";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(CAPOWHR_BUNDLE_PREFIX).CaPowHr";
@@ -910,7 +910,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = CaPowHrComplications/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CaPowHr;
+				INFOPLIST_KEY_CFBundleDisplayName = Tach;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -938,7 +938,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = CaPowHrComplications/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = CaPowHr;
+				INFOPLIST_KEY_CFBundleDisplayName = Tach;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

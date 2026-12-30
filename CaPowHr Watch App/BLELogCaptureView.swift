@@ -309,7 +309,7 @@ final class BLELogCaptureViewModel: NSObject, ObservableObject {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
         return [
-            "app": "CaPowHr",
+            "app": "Tach",
             "version": version,
             "build": build,
             "platform": "watchOS",

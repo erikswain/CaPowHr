@@ -1,13 +1,13 @@
 {
   "images" : [
     {
-      "filename" : "CaPowHrNoAlpha 1.png",
+      "filename" : "TachNoAlpha.png",
       "idiom" : "ios-marketing",
       "scale" : "1x",
       "size" : "1024x1024"
     },
     {
-      "filename" : "CaPowHrNoAlpha.png",
+      "filename" : "TachNoAlpha.png",
       "idiom" : "universal",
       "platform" : "watchos",
       "size" : "1024x1024"

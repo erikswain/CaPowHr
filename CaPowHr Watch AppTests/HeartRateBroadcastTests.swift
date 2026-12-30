@@ -86,9 +86,9 @@ struct HeartRateBroadcastTests {
     }
 
     @Test func advertisedNameIsTrimmedAndCapped() {
-        #expect(HeartRateBroadcastPolicy.advertisedName("  ") == "CaPowHr")
-        #expect(HeartRateBroadcastPolicy.advertisedName("CaPowHr") == "CaPowHr")
-        #expect(HeartRateBroadcastPolicy.advertisedName("CaPowHr-Watch-Long") == "CaPowHr-Wa")
+        #expect(HeartRateBroadcastPolicy.advertisedName("  ") == "Tach")
+        #expect(HeartRateBroadcastPolicy.advertisedName("Tach") == "Tach")
+        #expect(HeartRateBroadcastPolicy.advertisedName("Tach-Watch-Long") == "Tach-Watch")
     }
 
     // MARK: - LiveRideSnapshot compatibility

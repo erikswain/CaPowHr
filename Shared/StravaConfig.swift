@@ -28,7 +28,7 @@ enum StravaConfig {
     }
 
     // MARK: - OAuth Configuration
-    static let redirectUri = "capowhr://strava-callback"
+    static let redirectUri = "tach://strava-callback"
     static let scope = "activity:write"
 
     // MARK: - API Endpoints
@@ -37,7 +37,7 @@ enum StravaConfig {
     static let apiBaseUrl = "https://www.strava.com/api/v3"
 
     // MARK: - Keychain Keys
-    static let keychainService = "com.capowhr.strava"
+    static let keychainService = "com.tach.strava"
     static let accessTokenKey = "strava_access_token"
     static let refreshTokenKey = "strava_refresh_token"
     static let expiresAtKey = "strava_expires_at"

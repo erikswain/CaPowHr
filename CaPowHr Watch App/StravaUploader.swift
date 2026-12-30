@@ -52,7 +52,7 @@ struct WorkoutUploadData {
     
     /// Generates a description with workout stats
     var description: String {
-        var parts: [String] = ["Recorded with CaPowHr"]
+        var parts: [String] = ["Recorded with Tach"]
         
         if let hr = averageHeartRate, hr > 0 {
             parts.append("Avg HR: \(Int(hr)) bpm")

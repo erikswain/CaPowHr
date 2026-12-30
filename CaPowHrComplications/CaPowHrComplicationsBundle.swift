@@ -51,7 +51,7 @@ struct CaPowHrComplicationWidgetView: View {
                 .font(.caption2)
                 .multilineTextAlignment(.center)
         }
-        .widgetURL(URL(string: "capowhr://start?type=\(entry.workoutTypeRaw)"))
+        .widgetURL(URL(string: "tach://start?type=\(entry.workoutTypeRaw)"))
     }
 }
 
@@ -62,7 +62,7 @@ struct CaPowHrComplicationWidget: Widget {
         StaticConfiguration(kind: kind, provider: CaPowHrComplicationProvider()) { entry in
             CaPowHrComplicationWidgetView(entry: entry)
         }
-        .configurationDisplayName("CaPowHr")
+        .configurationDisplayName("Tach")
         .description("Start your last indoor workout type.")
         .supportedFamilies([
             .accessoryCircular,

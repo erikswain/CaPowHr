@@ -29,7 +29,7 @@ struct CaPowHr_Watch_AppApp: App {
     }
 
     private func handleDeepLink(_ url: URL) {
-        guard url.scheme == "capowhr", url.host == "start" else { return }
+        guard url.scheme == "tach", url.host == "start" else { return }
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let typeRaw = components?.queryItems?.first(where: { $0.name == "type" })?.value ?? "indoorCycle"
         let workoutType = WorkoutType(rawValue: typeRaw) ?? .indoorCycle

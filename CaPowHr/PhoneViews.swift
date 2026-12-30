@@ -60,7 +60,7 @@ struct StartView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("CaPowHr")
+            Text("Tach")
                 .font(.largeTitle.bold())
             Text("Start a workout on your Apple Watch")
                 .foregroundStyle(.secondary)
