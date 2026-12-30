@@ -43,7 +43,11 @@ final class CompanionSession: NSObject, ObservableObject {
     var onRideEnded: (() -> Void)?
 
     private var mirroredSession: HKWorkoutSession?
-    private var tickTimer: Timer?
+    private var tickTimer: DispatchSourceTimer?
+
+    deinit {
+        stopTicking()
+    }
 
     // MARK: - Launch
 
@@ -94,31 +98,50 @@ final class CompanionSession: NSObject, ObservableObject {
     // MARK: - Mirrored session
 
     private func attach(_ session: HKWorkoutSession) {
+        let isSameActiveSession =
+            state.keepsScreenAwake &&
+            mirroredSession != nil &&
+            mirroredSession?.startDate != nil &&
+            mirroredSession?.startDate == session.startDate
+
+        if let previous = mirroredSession, previous !== session {
+            previous.delegate = nil
+        }
         mirroredSession = session
         session.delegate = self
-        state.mirroringStarted(at: Date())
+        if !isSameActiveSession {
+            state.mirroringStarted(at: Date())
+        }
         syncHeartRateBroadcaster()
         startTicking()
         #if DEBUG
-        PhoneLog.companion.notice("mirrored session received")
+        PhoneLog.companion.notice("mirrored session received (reattach=\(isSameActiveSession, privacy: .public))")
         #endif
     }
 
     private func startTicking() {
-        tickTimer?.invalidate()
-        tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        stopTicking()
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(deadline: .now() + 1.0, repeating: 1.0, leeway: .milliseconds(100))
+        source.setEventHandler { [weak self] in
             guard let self else { return }
             self.state.tick(now: Date())
             self.syncHeartRateBroadcaster()
         }
+        tickTimer = source
+        source.resume()
+    }
+
+    private func stopTicking() {
+        tickTimer?.cancel()
+        tickTimer = nil
     }
 
     private func endRide() {
         guard state.keepsScreenAwake else { return }
         state.sessionEnded()
         syncHeartRateBroadcaster()
-        tickTimer?.invalidate()
-        tickTimer = nil
+        stopTicking()
         mirroredSession = nil
         #if DEBUG
         PhoneLog.companion.notice("ride ended")
@@ -137,7 +160,9 @@ final class CompanionSession: NSObject, ObservableObject {
     private func syncHeartRateBroadcaster() {
         let decision = HeartRateBroadcastPolicy.decide(
             enabled: isHeartRateBroadcastEnabled,
-            phase: state.phase
+            phase: state.phase,
+            lastReceivedAt: state.lastReceivedAt,
+            now: Date()
         )
         hrBroadcaster.apply(decision)
     }
@@ -192,14 +217,20 @@ final class CompanionSession: NSObject, ObservableObject {
 extension CompanionSession: HKWorkoutSessionDelegate {
     func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
         guard toState == .ended || toState == .stopped else { return }
-        DispatchQueue.main.async { self.endRide() }
+        DispatchQueue.main.async {
+            guard self.mirroredSession === workoutSession else { return }
+            self.endRide()
+        }
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         #if DEBUG
         PhoneLog.companion.error("mirrored session failed: \(error.localizedDescription, privacy: .public)")
         #endif
-        DispatchQueue.main.async { self.endRide() }
+        DispatchQueue.main.async {
+            guard self.mirroredSession === workoutSession else { return }
+            self.endRide()
+        }
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
@@ -208,6 +239,7 @@ extension CompanionSession: HKWorkoutSessionDelegate {
         PhoneLog.companion.notice("received snapshots=\(snapshots.count, privacy: .public) of \(data.count, privacy: .public)")
         #endif
         DispatchQueue.main.async {
+            guard self.mirroredSession === workoutSession else { return }
             let now = Date()
             for snapshot in snapshots {
                 self.state.receive(snapshot, at: now)

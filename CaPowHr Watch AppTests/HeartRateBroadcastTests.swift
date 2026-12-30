@@ -64,6 +64,27 @@ struct HeartRateBroadcastTests {
         #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: .stale(makeSnapshot())) == .waitingForWatchHR)
     }
 
+    @Test func staleKeepsBroadcastingWithinGraceWindow() {
+        let lastReceived = Date(timeIntervalSince1970: 1000)
+        let stale = CompanionRideState.Phase.stale(makeSnapshot(bpm: 148.4, hrIsFromWatch: true))
+        let withinGrace = lastReceived.addingTimeInterval(HeartRateBroadcastPolicy.staleKeepaliveGrace)
+        let pastGrace = lastReceived.addingTimeInterval(HeartRateBroadcastPolicy.staleKeepaliveGrace + 0.1)
+
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: stale, lastReceivedAt: lastReceived, now: withinGrace) == .broadcast(bpm: 148))
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: stale, lastReceivedAt: lastReceived, now: pastGrace) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: stale, lastReceivedAt: nil, now: withinGrace) == .waitingForWatchHR)
+    }
+
+    @Test func staleGraceNeverEchoesEquipmentOrUnknownHeartRate() {
+        let lastReceived = Date(timeIntervalSince1970: 1000)
+        let withinGrace = lastReceived.addingTimeInterval(5)
+        let equipment = CompanionRideState.Phase.stale(makeSnapshot(bpm: 148, hrIsFromWatch: false))
+        let unknown = CompanionRideState.Phase.stale(makeSnapshot(bpm: 148, hrIsFromWatch: nil))
+
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: equipment, lastReceivedAt: lastReceived, now: withinGrace) == .waitingForWatchHR)
+        #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: unknown, lastReceivedAt: lastReceived, now: withinGrace) == .waitingForWatchHR)
+    }
+
     @Test func liveWatchHeartRateBroadcastsRoundedBpm() {
         let phase = CompanionRideState.Phase.live(makeSnapshot(bpm: 142.6, hrIsFromWatch: true))
         #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: phase) == .broadcast(bpm: 143))

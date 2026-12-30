@@ -23,6 +23,9 @@ enum HeartRateBroadcastPolicy {
     static let validRange = 20...250
     static let maxAdvertisedNameLength = 10
     static let defaultAdvertisedName = "Tach"
+    /// How long to keep re-sending the last valid Watch BPM during a `.stale`
+    /// gap so trainers/head units don't drop the BLE HR link on brief watch stalls.
+    static let staleKeepaliveGrace: TimeInterval = 15
 
     /// Determines broadcaster behavior from the user toggle and ride phase.
     /// Only snapshots explicitly tagged `hrIsFromWatch == true` are broadcast,
@@ -36,17 +39,48 @@ enum HeartRateBroadcastPolicy {
         case .waiting, .stale:
             return .waitingForWatchHR
         case .live(let snapshot):
-            guard snapshot.hrIsFromWatch == true,
-                  let raw = snapshot.heartRateBpm,
-                  raw.isFinite else {
-                return .waitingForWatchHR
-            }
-            let bpm = Int(raw.rounded())
-            guard validRange.contains(bpm) else {
-                return .waitingForWatchHR
-            }
-            return .broadcast(bpm: bpm)
+            return broadcastDecision(for: snapshot)
         }
+    }
+
+    /// Time-aware decision used by `CompanionSession`: during a brief `.stale`
+    /// gap (up to `staleKeepaliveGrace` since `lastReceivedAt`), keeps notifying
+    /// the last valid Watch BPM so the trainer doesn't disconnect.
+    static func decide(
+        enabled: Bool,
+        phase: CompanionRideState.Phase,
+        lastReceivedAt: Date?,
+        now: Date
+    ) -> HeartRateBroadcastDecision {
+        guard enabled else { return .stopped }
+
+        switch phase {
+        case .idle, .ended:
+            return .stopped
+        case .waiting:
+            return .waitingForWatchHR
+        case .stale(let snapshot):
+            guard let lastReceivedAt,
+                  now.timeIntervalSince(lastReceivedAt) <= staleKeepaliveGrace else {
+                return .waitingForWatchHR
+            }
+            return broadcastDecision(for: snapshot)
+        case .live(let snapshot):
+            return broadcastDecision(for: snapshot)
+        }
+    }
+
+    private static func broadcastDecision(for snapshot: LiveRideSnapshot) -> HeartRateBroadcastDecision {
+        guard snapshot.hrIsFromWatch == true,
+              let raw = snapshot.heartRateBpm,
+              raw.isFinite else {
+            return .waitingForWatchHR
+        }
+        let bpm = Int(raw.rounded())
+        guard validRange.contains(bpm) else {
+            return .waitingForWatchHR
+        }
+        return .broadcast(bpm: bpm)
     }
 
     /// Trims and caps the advertised local name so it fits in the 31-byte BLE

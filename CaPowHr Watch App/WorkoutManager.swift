@@ -1135,6 +1135,7 @@ extension WorkoutManager: HealthKitManagerDelegate {
                 self.heartRate = bpm
                 self.lastHeartRateIsFromWatch = true
                 if !self.isWorkoutPaused { self.statsTracker.recordHeartRate(bpm) }
+                if self.isWorkoutActive { self.sendCompanionSnapshot() }
             }
             hkManager.addHeartRateSample(bpm)
         case .auto:
@@ -1144,6 +1145,7 @@ extension WorkoutManager: HealthKitManagerDelegate {
                 self.heartRate = bpm
                 self.lastHeartRateIsFromWatch = true
                 if !self.isWorkoutPaused { self.statsTracker.recordHeartRate(bpm) }
+                if self.isWorkoutActive { self.sendCompanionSnapshot() }
             }
             hkManager.addHeartRateSample(bpm)
         }

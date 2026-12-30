@@ -61,12 +61,16 @@ final class BLEHeartRateBroadcaster: NSObject, ObservableObject {
 
     /// Standard HR straps notify at ~1 Hz even when BPM is unchanged; silent
     /// notify streams cause head units and tablets to show "--" or drop.
-    private var keepalive: Timer?
+    private var keepalive: DispatchSourceTimer?
     private static let keepaliveInterval: TimeInterval = 1.0
 
     init(advertisedName: String = HeartRateBroadcastPolicy.defaultAdvertisedName) {
         self.advertisedName = HeartRateBroadcastPolicy.advertisedName(advertisedName)
         super.init()
+    }
+
+    deinit {
+        stopKeepalive()
     }
 
     /// Drives the broadcaster from the pure `HeartRateBroadcastPolicy`.
@@ -179,15 +183,21 @@ final class BLEHeartRateBroadcaster: NSObject, ObservableObject {
 
     private func startKeepaliveIfNeeded() {
         guard keepalive == nil, !subscribers.isEmpty, hasValue else { return }
-        let timer = Timer(timeInterval: Self.keepaliveInterval, repeats: true) { [weak self] _ in
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(
+            deadline: .now() + Self.keepaliveInterval,
+            repeating: Self.keepaliveInterval,
+            leeway: .milliseconds(100)
+        )
+        source.setEventHandler { [weak self] in
             self?.sendLatest()
         }
-        RunLoop.main.add(timer, forMode: .common)
-        keepalive = timer
+        keepalive = source
+        source.resume()
     }
 
     private func stopKeepalive() {
-        keepalive?.invalidate()
+        keepalive?.cancel()
         keepalive = nil
     }
 

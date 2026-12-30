@@ -42,8 +42,13 @@ final class HealthKitManager: NSObject {
     private var heartRateQuery: HKAnchoredObjectQuery?
     /// True once the session is mirrored to the iPhone (ios-companion AC17).
     private(set) var isMirroring = false
-    /// Mirroring was asked for; it starts once the session is running.
-    private var wantsMirroring = false
+    /// True while this workout wants mirroring active (cleared when stopping/finishing).
+    private var shouldBeMirroring = false
+    /// Guards against overlapping `startMirroringToCompanionDevice` calls.
+    private var isStartingMirroring = false
+    /// Scheduled retry after a mirroring disconnect or transient failure.
+    private var mirrorRetryWorkItem: DispatchWorkItem?
+    private static let mirrorRetryInterval: TimeInterval = 2.0
 
     // MARK: - Write throttling (avoid spamming HealthKit at BLE notification rate)
     private var lastPowerWriteAt: Date?
@@ -213,19 +218,30 @@ final class HealthKitManager: NSObject {
     /// Mirrors the current session to the paired iPhone. Failure (or no phone)
     /// is logged and changes nothing else.
     func startMirroring() {
-        wantsMirroring = true
-        if workoutSession?.state == .running {
-            beginMirroringIfWanted()
-        }
+        shouldBeMirroring = true
+        guard let state = workoutSession?.state, state == .running || state == .paused else { return }
+        beginMirroringIfWanted()
         // Otherwise the session delegate starts it on the change to .running:
         // mirroring requested before the session runs can fail on devices.
     }
 
     private func beginMirroringIfWanted() {
-        guard wantsMirroring, let session = workoutSession else { return }
-        wantsMirroring = false
+        guard shouldBeMirroring, !isMirroring, !isStartingMirroring, let session = workoutSession else { return }
+        guard session.state == .running || session.state == .paused else { return }
+        mirrorRetryWorkItem?.cancel()
+        mirrorRetryWorkItem = nil
+        isStartingMirroring = true
         session.startMirroringToCompanionDevice { [weak self] success, error in
-            DispatchQueue.main.async { self?.isMirroring = success }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isStartingMirroring = false
+                if success && self.shouldBeMirroring {
+                    self.isMirroring = true
+                } else {
+                    self.isMirroring = false
+                    self.scheduleMirrorRetryIfNeeded()
+                }
+            }
             #if DEBUG
             if success {
                 CompanionDebugLog.companion.notice("mirroring started")
@@ -234,6 +250,26 @@ final class HealthKitManager: NSObject {
             }
             #endif
         }
+    }
+
+    private func scheduleMirrorRetryIfNeeded() {
+        guard shouldBeMirroring, !isMirroring, !isStartingMirroring, mirrorRetryWorkItem == nil else { return }
+        guard let state = workoutSession?.state, state == .running || state == .paused else { return }
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.mirrorRetryWorkItem = nil
+            self.beginMirroringIfWanted()
+        }
+        mirrorRetryWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.mirrorRetryInterval, execute: workItem)
+    }
+
+    private func resetMirroringState() {
+        mirrorRetryWorkItem?.cancel()
+        mirrorRetryWorkItem = nil
+        shouldBeMirroring = false
+        isStartingMirroring = false
+        isMirroring = false
     }
 
     /// Sends data to the mirrored session on the iPhone, if there is one.
@@ -260,6 +296,11 @@ final class HealthKitManager: NSObject {
     }
 
     func endWorkoutCollection(completion: @escaping (Bool, Error?) -> Void) {
+        if Thread.isMainThread {
+            resetMirroringState()
+        } else {
+            DispatchQueue.main.async { self.resetMirroringState() }
+        }
         workoutSession?.end()
         workoutBuilder?.endCollection(withEnd: Date()) { success, error in
             completion(success, error)
@@ -291,8 +332,7 @@ final class HealthKitManager: NSObject {
             self.workoutSession = nil
             self.liveDataSource = nil
             DispatchQueue.main.async {
-                self.isMirroring = false
-                self.wantsMirroring = false
+                self.resetMirroringState()
             }
         }
     }
@@ -302,30 +342,41 @@ final class HealthKitManager: NSObject {
         workoutBuilder = nil
         workoutSession = nil
         liveDataSource = nil
-        isMirroring = false
-        wantsMirroring = false
+        if Thread.isMainThread {
+            resetMirroringState()
+        } else {
+            DispatchQueue.main.async { self.resetMirroringState() }
+        }
     }
 
     // MARK: - Heart Rate
     func startHeartRateQuery() {
         guard let heartRateType = HKQuantityType.quantityType(forIdentifier: .heartRate) else { return }
         let predicate = HKQuery.predicateForSamples(withStart: Date(), end: nil, options: .strictStartDate)
+        let appSource = HKSource.default()
+
+        let handleSamples: ([HKSample]?) -> Void = { [weak self] samples in
+            // Ignore HR samples written by this app itself so addHeartRateSample()
+            // never echoes back into hkDidUpdateHeartRate().
+            guard let samples = samples as? [HKQuantitySample],
+                  let latest = samples.last(where: { $0.sourceRevision.source != appSource }) else { return }
+            let bpm = latest.quantity.doubleValue(for: HKUnit(from: "count/min"))
+            DispatchQueue.main.async { self?.delegate?.hkDidUpdateHeartRate(bpm) }
+        }
 
         heartRateQuery = HKAnchoredObjectQuery(
             type: heartRateType,
             predicate: predicate,
             anchor: nil,
             limit: HKObjectQueryNoLimit
-        ) { [weak self] _, samples, _, _, error in
-            guard error == nil, let samples = samples as? [HKQuantitySample], let latest = samples.last else { return }
-            let bpm = latest.quantity.doubleValue(for: HKUnit(from: "count/min"))
-            DispatchQueue.main.async { self?.delegate?.hkDidUpdateHeartRate(bpm) }
+        ) { _, samples, _, _, error in
+            guard error == nil else { return }
+            handleSamples(samples)
         }
 
-        heartRateQuery?.updateHandler = { [weak self] _, samples, _, _, error in
-            guard error == nil, let samples = samples as? [HKQuantitySample], let latest = samples.last else { return }
-            let bpm = latest.quantity.doubleValue(for: HKUnit(from: "count/min"))
-            DispatchQueue.main.async { self?.delegate?.hkDidUpdateHeartRate(bpm) }
+        heartRateQuery?.updateHandler = { _, samples, _, _, error in
+            guard error == nil else { return }
+            handleSamples(samples)
         }
 
         if let query = heartRateQuery { healthStore.execute(query) }
@@ -470,11 +521,16 @@ extension HealthKitManager: HKWorkoutSessionDelegate {
         print("Workout session state: \(fromState.rawValue) -> \(toState.rawValue)")
         if toState == .running {
             DispatchQueue.main.async { self.beginMirroringIfWanted() }
+        } else if toState == .ended || toState == .stopped {
+            DispatchQueue.main.async { self.resetMirroringState() }
         }
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
-        DispatchQueue.main.async { self.isMirroring = false }
+        DispatchQueue.main.async {
+            self.isMirroring = false
+            self.scheduleMirrorRetryIfNeeded()
+        }
         #if DEBUG
         CompanionDebugLog.companion.notice("mirroring disconnected: \(error?.localizedDescription ?? "no error", privacy: .public)")
         #endif

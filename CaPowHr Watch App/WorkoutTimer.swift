@@ -1,7 +1,7 @@
 import Foundation
 
 final class WorkoutTimer {
-    private var timer: Timer?
+    private var timer: DispatchSourceTimer?
     private(set) var startTime: Date?
     private var pausedAccumulated: TimeInterval = 0
     private var pauseStartedAt: Date?
@@ -9,6 +9,10 @@ final class WorkoutTimer {
     var onTick: ((TimeInterval) -> Void)?
 
     var isPaused: Bool { pauseStartedAt != nil }
+
+    deinit {
+        stopTimer()
+    }
 
     func start() {
         startTime = Date()
@@ -20,8 +24,7 @@ final class WorkoutTimer {
     func pause() {
         guard pauseStartedAt == nil else { return }
         pauseStartedAt = Date()
-        timer?.invalidate()
-        timer = nil
+        stopTimer()
     }
 
     func resume() {
@@ -32,8 +35,7 @@ final class WorkoutTimer {
     }
 
     func stop(reset: Bool = true) {
-        timer?.invalidate()
-        timer = nil
+        stopTimer()
         if reset {
             startTime = nil
             pausedAccumulated = 0
@@ -51,10 +53,19 @@ final class WorkoutTimer {
     }
 
     private func startTicking() {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        stopTimer()
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(deadline: .now() + 1.0, repeating: 1.0, leeway: .milliseconds(100))
+        source.setEventHandler { [weak self] in
             guard let self else { return }
             self.onTick?(self.elapsedSeconds())
         }
+        timer = source
+        source.resume()
+    }
+
+    private func stopTimer() {
+        timer?.cancel()
+        timer = nil
     }
 }
