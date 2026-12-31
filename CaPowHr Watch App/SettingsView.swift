@@ -105,6 +105,11 @@ struct SettingsView: View {
                     }
                 }
                 
+                Text(BuildInfo.displayString)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 4)
+
                 Spacer()
             }
             .padding(.horizontal, 8)

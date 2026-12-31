@@ -23,6 +23,7 @@ struct PhoneRootView: View {
                     state: session.state,
                     isBroadcastEnabled: $session.isHeartRateBroadcastEnabled,
                     broadcaster: session.hrBroadcaster,
+                    waitingReason: session.broadcastWaitingReason,
                     onDone: session.dismissEndedRide
                 )
             }
@@ -84,9 +85,14 @@ struct StartView: View {
             HeartRateBroadcastControl(
                 isEnabled: $session.isHeartRateBroadcastEnabled,
                 broadcaster: session.hrBroadcaster,
+                waitingReason: nil,
                 subtitle: "Broadcasts Apple Watch HR over BLE (0x180D) during rides only."
             )
             .padding(.top, 8)
+            Text(BuildInfo.displayString)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .accessibilityIdentifier("app.version")
         }
         .padding(24)
     }
@@ -98,6 +104,7 @@ struct RideView: View {
     let state: CompanionRideState
     @Binding var isBroadcastEnabled: Bool
     @ObservedObject var broadcaster: BLEHeartRateBroadcaster
+    let waitingReason: String?
     let onDone: () -> Void
 
     private var snapshot: LiveRideSnapshot? { state.lastSnapshot }
@@ -124,9 +131,14 @@ struct RideView: View {
                 HeartRateBroadcastControl(
                     isEnabled: $isBroadcastEnabled,
                     broadcaster: broadcaster,
+                    waitingReason: waitingReason,
                     subtitle: nil
                 )
             }
+            Text(BuildInfo.displayString)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .accessibilityIdentifier("app.version")
         }
         .padding(16)
     }
@@ -338,16 +350,18 @@ extension Color {
 private struct HeartRateBroadcastControl: View {
     @Binding var isEnabled: Bool
     @ObservedObject var broadcaster: BLEHeartRateBroadcaster
+    let waitingReason: String?
     let subtitle: String?
 
     private var statusText: String {
         guard isEnabled else { return "Off" }
         if broadcaster.isWaitingForWatchHR {
+            let reason = waitingReason ?? "Waiting for Watch HR"
             switch broadcaster.status {
             case .connected:
-                return "\(broadcaster.status.displayText) · Waiting for Watch HR"
+                return "\(broadcaster.status.displayText) · \(reason)"
             case .advertising:
-                return "Advertising · Waiting for Watch HR"
+                return "Advertising · \(reason)"
             default:
                 return broadcaster.status.displayText
             }

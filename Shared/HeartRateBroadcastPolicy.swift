@@ -83,6 +83,49 @@ enum HeartRateBroadcastPolicy {
         return .broadcast(bpm: bpm)
     }
 
+    /// Human-readable reason shown in the companion UI when broadcasting is in
+    /// `.waitingForWatchHR`, so device tests immediately reveal whether snapshots
+    /// are missing, stale, from an old watch build, or rejected as equipment HR.
+    static func waitingReason(
+        phase: CompanionRideState.Phase,
+        lastReceivedAt: Date?,
+        now: Date
+    ) -> String {
+        switch phase {
+        case .idle, .ended:
+            return "Off"
+        case .waiting:
+            return "Waiting for first watch snapshot"
+        case .stale(let snapshot):
+            if let lastReceivedAt {
+                let age = max(0, now.timeIntervalSince(lastReceivedAt))
+                if age > staleKeepaliveGrace {
+                    return "Watch stream stale (\(Int(age))s)"
+                }
+            }
+            return snapshotWaitingReason(for: snapshot)
+        case .live(let snapshot):
+            return snapshotWaitingReason(for: snapshot)
+        }
+    }
+
+    private static func snapshotWaitingReason(for snapshot: LiveRideSnapshot) -> String {
+        if snapshot.hrIsFromWatch == false {
+            return "HR from bike/FTMS (set Watch HR)"
+        }
+        if snapshot.hrIsFromWatch == nil {
+            return "Old Watch build (no HR tag)"
+        }
+        guard let raw = snapshot.heartRateBpm, raw.isFinite else {
+            return "No HR in watch snapshot"
+        }
+        let bpm = Int(raw.rounded())
+        if !validRange.contains(bpm) {
+            return "Invalid Watch HR (\(bpm))"
+        }
+        return "Waiting for Watch HR"
+    }
+
     /// Trims and caps the advertised local name so it fits in the 31-byte BLE
     /// advertising packet alongside the 0x180D service UUID.
     static func advertisedName(_ raw: String) -> String {

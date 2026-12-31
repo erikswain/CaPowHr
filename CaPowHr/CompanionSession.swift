@@ -38,6 +38,8 @@ final class CompanionSession: NSObject, ObservableObject {
     }
     /// Shown on the start screen when the watch couldn't be started (AC22).
     @Published var startError: String?
+    /// Exact diagnostic reason while BLE HR broadcast is waiting for Watch HR.
+    @Published private(set) var broadcastWaitingReason: String?
 
     /// Called on the main thread when a mirrored ride ends (AC13 refresh).
     var onRideEnded: (() -> Void)?
@@ -158,13 +160,27 @@ final class CompanionSession: NSObject, ObservableObject {
     }
 
     private func syncHeartRateBroadcaster() {
+        let now = Date()
         let decision = HeartRateBroadcastPolicy.decide(
             enabled: isHeartRateBroadcastEnabled,
             phase: state.phase,
             lastReceivedAt: state.lastReceivedAt,
-            now: Date()
+            now: now
         )
         hrBroadcaster.apply(decision)
+        let reason: String?
+        if decision == .waitingForWatchHR {
+            reason = HeartRateBroadcastPolicy.waitingReason(
+                phase: state.phase,
+                lastReceivedAt: state.lastReceivedAt,
+                now: now
+            )
+        } else {
+            reason = nil
+        }
+        if broadcastWaitingReason != reason {
+            broadcastWaitingReason = reason
+        }
     }
 
     // MARK: - Simulator stand-in for mirroring (AC33)

@@ -85,6 +85,21 @@ struct HeartRateBroadcastTests {
         #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: unknown, lastReceivedAt: lastReceived, now: withinGrace) == .waitingForWatchHR)
     }
 
+    @Test func waitingReasonIdentifiesEachCause() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        #expect(HeartRateBroadcastPolicy.waitingReason(phase: .waiting, lastReceivedAt: nil, now: t0) == "Waiting for first watch snapshot")
+        #expect(HeartRateBroadcastPolicy.waitingReason(phase: .live(makeSnapshot(bpm: 145, hrIsFromWatch: false)), lastReceivedAt: t0, now: t0) == "HR from bike/FTMS (set Watch HR)")
+        #expect(HeartRateBroadcastPolicy.waitingReason(phase: .live(makeSnapshot(bpm: 145, hrIsFromWatch: nil)), lastReceivedAt: t0, now: t0) == "Old Watch build (no HR tag)")
+        #expect(HeartRateBroadcastPolicy.waitingReason(phase: .live(makeSnapshot(bpm: nil, hrIsFromWatch: true)), lastReceivedAt: t0, now: t0) == "No HR in watch snapshot")
+        #expect(HeartRateBroadcastPolicy.waitingReason(phase: .live(makeSnapshot(bpm: 12, hrIsFromWatch: true)), lastReceivedAt: t0, now: t0) == "Invalid Watch HR (12)")
+        #expect(HeartRateBroadcastPolicy.waitingReason(phase: .stale(makeSnapshot(bpm: 145, hrIsFromWatch: true)), lastReceivedAt: t0, now: t0.addingTimeInterval(20)) == "Watch stream stale (20s)")
+    }
+
+    @Test func buildInfoDisplayStringIncludesBuildNumber() {
+        #expect(BuildInfo.buildNumber >= 1)
+        #expect(BuildInfo.displayString.contains("(b\(BuildInfo.buildNumber))"))
+    }
+
     @Test func liveWatchHeartRateBroadcastsRoundedBpm() {
         let phase = CompanionRideState.Phase.live(makeSnapshot(bpm: 142.6, hrIsFromWatch: true))
         #expect(HeartRateBroadcastPolicy.decide(enabled: true, phase: phase) == .broadcast(bpm: 143))
