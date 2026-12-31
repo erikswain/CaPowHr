@@ -77,13 +77,20 @@ struct StartView: View {
                 .accessibilityIdentifier("start.\(kind.rawValue)")
             }
             if let pending = session.waitingForWatchStart {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Pick a sensor on your Watch for \(pending.title)…")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Pick a sensor on your Watch for \(pending.title)…")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .multilineTextAlignment(.center)
+                    Button("Cancel", role: .cancel) {
+                        session.cancelPendingStart()
+                    }
+                    .font(.footnote)
+                    .accessibilityIdentifier("start.cancelWaiting")
                 }
-                .multilineTextAlignment(.center)
                 .accessibilityIdentifier("start.waitingForWatch")
             }
             if let error = session.startError {

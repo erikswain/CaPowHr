@@ -49,9 +49,12 @@ final class CompanionSession: NSObject, ObservableObject {
 
     private var mirroredSession: HKWorkoutSession?
     private var tickTimer: DispatchSourceTimer?
+    private var startTimeoutWorkItem: DispatchWorkItem?
+    private static let startRequestTimeout: TimeInterval = 60
 
     deinit {
         stopTicking()
+        startTimeoutWorkItem?.cancel()
     }
 
     // MARK: - Launch
@@ -90,21 +93,48 @@ final class CompanionSession: NSObject, ObservableObject {
     func startRide(_ kind: PhoneWorkoutKind) {
         startError = nil
         waitingForWatchStart = kind
+        scheduleStartTimeout(for: kind)
         healthStore.startWatchApp(with: kind.configuration) { [weak self] success, error in
             #if DEBUG
             PhoneLog.companion.notice("startWatchApp \(kind.rawValue, privacy: .public): success=\(success, privacy: .public) \(error?.localizedDescription ?? "", privacy: .public)")
             #endif
             guard !success else { return }
             DispatchQueue.main.async {
+                self?.clearStartTimeout()
                 self?.waitingForWatchStart = nil
                 self?.startError = "Couldn't reach the watch: \(error?.localizedDescription ?? "unknown error")"
             }
         }
     }
 
+    /// Clears the pending Watch-start spinner (from Watch cancel message or iPhone Cancel button).
+    func cancelPendingStart() {
+        clearStartTimeout()
+        waitingForWatchStart = nil
+        startError = nil
+    }
+
+    private func scheduleStartTimeout(for kind: PhoneWorkoutKind) {
+        clearStartTimeout()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self, self.waitingForWatchStart == kind else { return }
+            self.startTimeoutWorkItem = nil
+            self.waitingForWatchStart = nil
+            self.startError = "Watch didn't start \(kind.title). Try again or start from your Watch."
+        }
+        startTimeoutWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.startRequestTimeout, execute: workItem)
+    }
+
+    private func clearStartTimeout() {
+        startTimeoutWorkItem?.cancel()
+        startTimeoutWorkItem = nil
+    }
+
     // MARK: - Mirrored session
 
     private func attach(_ session: HKWorkoutSession) {
+        clearStartTimeout()
         waitingForWatchStart = nil
         let isSameActiveSession =
             state.keepsScreenAwake &&

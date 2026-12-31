@@ -20,6 +20,8 @@ final class ZoneContextPublisher: NSObject, WCSessionDelegate {
     /// Cycling workouts older than this are ignored for the best-20 estimate.
     private static let lookback: TimeInterval = 90 * 24 * 3600
     private var isPublishing = false
+    /// Called on the main thread when the Watch cancels a pending companion-started workout.
+    var onStartCancelled: (() -> Void)?
     #if DEBUG && targetEnvironment(simulator)
     /// Simulator stand-in for mirroring (AC33): messages from the watch.
     var onSimulatorMessage: (([String: Any]) -> Void)?
@@ -152,11 +154,15 @@ final class ZoneContextPublisher: NSObject, WCSessionDelegate {
         }
     }
 
-    #if DEBUG && targetEnvironment(simulator)
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if message[CompanionMessages.startCancelledKey] != nil {
+            DispatchQueue.main.async { self.onStartCancelled?() }
+            return
+        }
+        #if DEBUG && targetEnvironment(simulator)
         onSimulatorMessage?(message)
+        #endif
     }
-    #endif
 
     func sessionDidBecomeInactive(_ session: WCSession) {}
 

@@ -15,7 +15,7 @@ enum BuildInfo {
     }()
 
     /// Monotonic build number matching the commit count on this branch.
-    static let buildNumber: Int = 116
+    static let buildNumber: Int = 117
 
     /// Short commit/build label shown in the UI footer on iPhone and Watch.
     static var displayString: String {

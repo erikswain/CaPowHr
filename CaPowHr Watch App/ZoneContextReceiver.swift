@@ -41,4 +41,17 @@ final class ZoneContextReceiver: NSObject, WCSessionDelegate {
         CompanionDebugLog.zones.notice("zone context stored: preferred=\(context.hasPreferredPowerZones, privacy: .public) ftp=\(context.ftpWatts ?? -1, privacy: .public)")
         #endif
     }
+
+    /// Tells the iPhone companion that the user dismissed the sensor picker so
+    /// the start screen clears its spinner immediately instead of waiting for a timeout.
+    static func sendStartCancelled() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage([CompanionMessages.startCancelledKey: true], replyHandler: nil) { error in
+            #if DEBUG
+            CompanionDebugLog.companion.notice("startCancelled send failed: \(error.localizedDescription, privacy: .public)")
+            #endif
+        }
+    }
 }

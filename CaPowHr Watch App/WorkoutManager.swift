@@ -188,8 +188,12 @@ class WorkoutManager: NSObject, ObservableObject {
     }
 
     func cancelPendingWorkout() {
+        let hadPending = pendingWorkoutType != nil
         pendingWorkoutType = nil
         isShowingPendingSensorPicker = false
+        if hadPending {
+            ZoneContextReceiver.sendStartCancelled()
+        }
     }
     
     // MARK: - HealthKit Authorization
