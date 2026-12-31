@@ -38,6 +38,9 @@ final class CompanionSession: NSObject, ObservableObject {
     }
     /// Shown on the start screen when the watch couldn't be started (AC22).
     @Published var startError: String?
+    /// Set after `startWatchApp` succeeds until the mirrored session arrives,
+    /// while the wearer chooses an FTMS sensor on Apple Watch.
+    @Published private(set) var waitingForWatchStart: PhoneWorkoutKind?
     /// Exact diagnostic reason while BLE HR broadcast is waiting for Watch HR.
     @Published private(set) var broadcastWaitingReason: String?
 
@@ -86,12 +89,14 @@ final class CompanionSession: NSObject, ObservableObject {
 
     func startRide(_ kind: PhoneWorkoutKind) {
         startError = nil
+        waitingForWatchStart = kind
         healthStore.startWatchApp(with: kind.configuration) { [weak self] success, error in
             #if DEBUG
             PhoneLog.companion.notice("startWatchApp \(kind.rawValue, privacy: .public): success=\(success, privacy: .public) \(error?.localizedDescription ?? "", privacy: .public)")
             #endif
             guard !success else { return }
             DispatchQueue.main.async {
+                self?.waitingForWatchStart = nil
                 self?.startError = "Couldn't reach the watch: \(error?.localizedDescription ?? "unknown error")"
             }
         }
@@ -100,6 +105,7 @@ final class CompanionSession: NSObject, ObservableObject {
     // MARK: - Mirrored session
 
     private func attach(_ session: HKWorkoutSession) {
+        waitingForWatchStart = nil
         let isSameActiveSession =
             state.keepsScreenAwake &&
             mirroredSession != nil &&

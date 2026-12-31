@@ -10,9 +10,24 @@ import SwiftUI
 struct DeviceConnectionView: View {
     @ObservedObject var workoutManager: WorkoutManager
     @Binding var isPresented: Bool
+    @State private var didSelectDevice = false
     
     var body: some View {
         List {
+            if let pending = workoutManager.pendingWorkoutType {
+                Section {
+                    Button {
+                        didSelectDevice = true
+                        isPresented = false
+                        workoutManager.startPendingWorkout()
+                    } label: {
+                        Label("Start \(pending.displayName) Without Sensor", systemImage: "play.fill")
+                            .font(.footnote)
+                    }
+                } header: {
+                    Text("Started from iPhone")
+                }
+            }
             Section(header: Text("Available Devices")) {
                 if workoutManager.scannedDevices.isEmpty {
                     HStack {
@@ -23,6 +38,7 @@ struct DeviceConnectionView: View {
                 } else {
                     ForEach(workoutManager.scannedDevices) { device in
                         Button {
+                            didSelectDevice = true
                             workoutManager.connect(to: device)
                             isPresented = false
                         } label: {
@@ -43,6 +59,7 @@ struct DeviceConnectionView: View {
             }
         }
         .onAppear {
+            didSelectDevice = false
             // Only start scanning if no devices already present (allows previews to work)
             if workoutManager.scannedDevices.isEmpty {
                 workoutManager.startScanning()
@@ -50,6 +67,9 @@ struct DeviceConnectionView: View {
         }
         .onDisappear {
             workoutManager.stopScanning()
+            if !didSelectDevice, workoutManager.pendingWorkoutType != nil {
+                workoutManager.cancelPendingWorkout()
+            }
         }
     }
 }

@@ -5,6 +5,18 @@ struct StartView: View {
     @ObservedObject var workoutManager: WorkoutManager
     @ObservedObject var stravaAuthManager: StravaAuthManager
     @ObservedObject var stravaUploader: StravaUploader
+
+    private var isScanSheetPresented: Binding<Bool> {
+        Binding(
+            get: { showingScanSheet || workoutManager.isShowingPendingSensorPicker },
+            set: { newValue in
+                if !newValue {
+                    showingScanSheet = false
+                    workoutManager.isShowingPendingSensorPicker = false
+                }
+            }
+        )
+    }
     
     var body: some View {
         VStack(spacing: 8) {
@@ -45,8 +57,8 @@ struct StartView: View {
             }
             .font(.subheadline)
             .foregroundColor(workoutManager.connectedDevices.isEmpty ? .blue : .red)
-            .sheet(isPresented: $showingScanSheet) {
-                DeviceConnectionView(workoutManager: workoutManager, isPresented: $showingScanSheet)
+            .sheet(isPresented: isScanSheetPresented) {
+                DeviceConnectionView(workoutManager: workoutManager, isPresented: isScanSheetPresented)
             }
 
             startButtons

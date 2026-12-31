@@ -142,6 +142,11 @@ class WorkoutManager: NSObject, ObservableObject {
         let rawValue = UserDefaults.standard.string(forKey: "heartRateSource") ?? HeartRateSource.auto.rawValue
         return HeartRateSource(rawValue: rawValue) ?? .auto
     }
+
+    /// Pending workout requested by the iPhone companion while the wearer picks
+    /// an FTMS sensor (or chooses "Start Without Sensor") on the Watch.
+    @Published var pendingWorkoutType: WorkoutType?
+    @Published var isShowingPendingSensorPicker: Bool = false
     
     override init() {
         super.init()
@@ -150,9 +155,41 @@ class WorkoutManager: NSObject, ObservableObject {
     }
 
     func attemptReconnectToTrustedDevices() {
+        // Don't auto-connect to an old machine while waiting for the user to
+        // pick a sensor for a companion-started workout.
+        guard pendingWorkoutType == nil else { return }
         let trusted = TrustedDeviceStore.loadAll()
         guard !trusted.isEmpty else { return }
         bluetoothManager.reconnectTrustedDevices(trusted.map(\.id))
+    }
+
+    /// Handles a start request from the iPhone companion. If a sensor is
+    /// already connected, starts immediately; otherwise opens the sensor picker
+    /// on the Watch so the wearer can choose today's machine first.
+    func prepareStartFromCompanion(type: WorkoutType) {
+        guard !isWorkoutActive else { return }
+        currentWorkoutType = type
+        AppSettings.lastWorkoutType = type
+        if !connectedDevices.isEmpty {
+            pendingWorkoutType = nil
+            isShowingPendingSensorPicker = false
+            startWorkout(type: type, connectIfNeeded: false)
+            return
+        }
+        pendingWorkoutType = type
+        isShowingPendingSensorPicker = true
+    }
+
+    func startPendingWorkout() {
+        guard let type = pendingWorkoutType else { return }
+        pendingWorkoutType = nil
+        isShowingPendingSensorPicker = false
+        startWorkout(type: type, connectIfNeeded: false)
+    }
+
+    func cancelPendingWorkout() {
+        pendingWorkoutType = nil
+        isShowingPendingSensorPicker = false
     }
     
     // MARK: - HealthKit Authorization
@@ -161,6 +198,8 @@ class WorkoutManager: NSObject, ObservableObject {
     // MARK: - Workout Control
     func startWorkout(type: WorkoutType = .indoorCycle, connectIfNeeded: Bool = false) {
         guard !isWorkoutActive else { return }
+        pendingWorkoutType = nil
+        isShowingPendingSensorPicker = false
         currentWorkoutType = type
         AppSettings.lastWorkoutType = type
         resetEnergyTracking()
@@ -907,6 +946,11 @@ extension WorkoutManager: BluetoothManagerDelegate {
         DispatchQueue.main.async {
             if !self.connectedDevices.contains(name) { self.connectedDevices.append(name) }
             self.isConnectingDuringWorkout = false
+            if !self.isWorkoutActive, let pending = self.pendingWorkoutType {
+                self.pendingWorkoutType = nil
+                self.isShowingPendingSensorPicker = false
+                self.startWorkout(type: pending, connectIfNeeded: false)
+            }
         }
     }
 
@@ -921,6 +965,11 @@ extension WorkoutManager: BluetoothManagerDelegate {
     
     func btDidFailToConnect(name: String, error: Error?) {
         print("Failed to connect to: \(name) error: \(error?.localizedDescription ?? "unknown")")
+        DispatchQueue.main.async {
+            if !self.isWorkoutActive, self.pendingWorkoutType != nil {
+                self.isShowingPendingSensorPicker = true
+            }
+        }
     }
     
     func btDidDisconnect(name: String, error: Error?) {

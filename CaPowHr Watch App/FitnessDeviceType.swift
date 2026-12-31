@@ -29,4 +29,13 @@ enum WorkoutType {
     case indoorWalk
     /// Indoor rowing workout (for rowers).
     case indoorRow
+
+    var displayName: String {
+        switch self {
+        case .indoorCycle: return "Ride"
+        case .indoorRun: return "Run"
+        case .indoorWalk: return "Walk"
+        case .indoorRow: return "Row"
+        }
+    }
 }

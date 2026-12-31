@@ -89,6 +89,6 @@ extension WorkoutManager {
         #if DEBUG
         CompanionDebugLog.companion.notice("start request: \(type.rawValue, privacy: .public)")
         #endif
-        startWorkout(type: type, connectIfNeeded: true)
+        prepareStartFromCompanion(type: type)
     }
 }
