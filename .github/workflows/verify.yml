@@ -1,0 +1,141 @@
+name: Verify (iOS + watchOS)
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_ui_tests:
+        description: "Run iOS UI tests (CompanionUITests)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build & Unit Tests
+    runs-on: xcode-27
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Print Xcode & simulator info
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes available
+
+      - name: Resolve simulator destinations
+        id: sims
+        run: |
+          set -euo pipefail
+          WATCH_UDID="$(xcrun simctl list devices available -j | jq -r '
+            .devices
+            | to_entries
+            | map(select(.key | test("watchOS")))
+            | sort_by(.key | capture("watchOS-(?<maj>[0-9]+)-(?<min>[0-9]+)") | [(.maj|tonumber), (.min|tonumber)])
+            | last.value
+            | (map(select(.name | test("Series"))) + .)
+            | first.udid // empty')"
+          IOS_UDID="$(xcrun simctl list devices available -j | jq -r '
+            .devices
+            | to_entries
+            | map(select(.key | test("iOS")))
+            | sort_by(.key | capture("iOS-(?<maj>[0-9]+)-(?<min>[0-9]+)") | [(.maj|tonumber), (.min|tonumber)])
+            | last.value
+            | map(select(.name | test("iPhone")))
+            | first.udid // empty')"
+          if [[ -z "$WATCH_UDID" ]]; then
+            echo "::error::No available watchOS simulator found on runner"
+            exit 1
+          fi
+          if [[ -z "$IOS_UDID" ]]; then
+            echo "::error::No available iOS simulator found on runner"
+            exit 1
+          fi
+          echo "watch_dest=id=$WATCH_UDID" >> "$GITHUB_OUTPUT"
+          echo "ios_dest=id=$IOS_UDID" >> "$GITHUB_OUTPUT"
+          echo "Watch simulator: $WATCH_UDID"
+          echo "iOS simulator:   $IOS_UDID"
+
+      - name: Build watchOS app & test targets
+        run: |
+          set -euo pipefail
+          mkdir -p build/verify
+          xcodebuild \
+            -project CaPowHr.xcodeproj \
+            -scheme "CaPowHr Watch App" \
+            -destination "${{ steps.sims.outputs.watch_dest }}" \
+            -derivedDataPath build/DerivedData-watch \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            build-for-testing 2>&1 | tee build/verify/watch-build.log
+
+      - name: Build iOS companion app
+        run: |
+          set -euo pipefail
+          mkdir -p build/verify
+          xcodebuild \
+            -project CaPowHr.xcodeproj \
+            -scheme "CaPowHr" \
+            -destination "${{ steps.sims.outputs.ios_dest }}" \
+            -derivedDataPath build/DerivedData-ios \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee build/verify/ios-build.log
+
+      - name: Run watchOS unit tests
+        run: |
+          set -euo pipefail
+          rm -rf build/verify/unit-tests.xcresult
+          xcodebuild \
+            -project CaPowHr.xcodeproj \
+            -scheme "CaPowHr Watch App" \
+            -destination "${{ steps.sims.outputs.watch_dest }}" \
+            -derivedDataPath build/DerivedData-watch \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            test-without-building \
+            -only-testing:"CaPowHr Watch AppTests" \
+            -resultBundlePath build/verify/unit-tests.xcresult 2>&1 | tee build/verify/unit-tests.log
+          xcrun xcresulttool get test-results summary --path build/verify/unit-tests.xcresult --format json | jq '{passedTests, failedTests, skippedTests, result}'
+
+      - name: Run iOS companion UI tests (manual dispatch only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+        run: |
+          set -euo pipefail
+          rm -rf build/verify/ios-ui-tests.xcresult
+          xcodebuild \
+            -project CaPowHr.xcodeproj \
+            -scheme "CaPowHr" \
+            -destination "${{ steps.sims.outputs.ios_dest }}" \
+            -derivedDataPath build/DerivedData-ios \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            test \
+            -only-testing:"CaPowHr iOS UITests" \
+            -resultBundlePath build/verify/ios-ui-tests.xcresult 2>&1 | tee build/verify/ios-ui-tests.log
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-logs
+          path: build/verify/
+          if-no-files-found: ignore
+          retention-days: 7
