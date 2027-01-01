@@ -26,9 +26,10 @@ final class CompanionSession: NSObject, ObservableObject {
 
     @Published private(set) var state = CompanionRideState()
     /// Whether the iPhone broadcasts Watch HR over BLE (0x180D) during active rides.
+    /// Defaults to off now that the Watch writes HR directly to Grupetto (`7A4C0002`).
     @Published var isHeartRateBroadcastEnabled: Bool = {
         let defaults = UserDefaults.standard
-        if defaults.object(forKey: CompanionSession.broadcastHeartRateKey) == nil { return true }
+        if defaults.object(forKey: CompanionSession.broadcastHeartRateKey) == nil { return false }
         return defaults.bool(forKey: CompanionSession.broadcastHeartRateKey)
     }() {
         didSet {

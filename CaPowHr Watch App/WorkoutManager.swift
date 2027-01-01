@@ -263,6 +263,9 @@ class WorkoutManager: NSObject, ObservableObject {
                         guard let self else { return }
                         self.workoutDuration = seconds
                         self.zeroStaleMetrics()
+                        if self.lastHeartRateIsFromWatch && self.heartRate > 0 {
+                            self.bluetoothManager.sendWatchHeartRate(self.heartRate)
+                        }
                         self.sendCompanionSnapshot()
                     }
                     self.workoutTimer.start()
@@ -656,13 +659,28 @@ class WorkoutManager: NSObject, ObservableObject {
             let bpm = Double(hr)
             lastEquipmentHeartRateAt = Date()
             switch source {
-            case .bike, .auto:
+            case .bike:
                 prefersEquipmentHeartRate = true
                 DispatchQueue.main.async {
                     self.heartRate = bpm
                     self.lastHeartRateIsFromWatch = false
                     // HR samples keep flowing to HealthKit during a pause (the chart
                     // should stay continuous) but shouldn't skew the workout average.
+                    if !self.isWorkoutPaused { self.statsTracker.recordHeartRate(bpm) }
+                }
+                hkManager.addHeartRateSample(bpm)
+            case .auto:
+                // When connected to Grupetto's direct HR input (`7A4C0002`), Grupetto
+                // echoes our own Watch HR back in FTMS `0x2AD2`. Ignore it in Auto mode
+                // to prevent an echo-loop lockout (explicit Equipment mode still wins).
+                if bluetoothManager.hasDirectHeartRateOutput {
+                    prefersEquipmentHeartRate = false
+                    return
+                }
+                prefersEquipmentHeartRate = true
+                DispatchQueue.main.async {
+                    self.heartRate = bpm
+                    self.lastHeartRateIsFromWatch = false
                     if !self.isWorkoutPaused { self.statsTracker.recordHeartRate(bpm) }
                 }
                 hkManager.addHeartRateSample(bpm)
@@ -1190,16 +1208,20 @@ extension WorkoutManager: HealthKitManagerDelegate {
                 if !self.isWorkoutPaused { self.statsTracker.recordHeartRate(bpm) }
                 if self.isWorkoutActive { self.sendCompanionSnapshot() }
             }
+            bluetoothManager.sendWatchHeartRate(bpm)
             hkManager.addHeartRateSample(bpm)
         case .auto:
-            // Auto mode: only use watch HR if we are not actively receiving equipment HR
-            if prefersEquipmentHeartRate { return }
+            // Auto mode: ignore equipment HR lock when connected to Grupetto's
+            // direct HR input (`7A4C0002`) so echoed HR never freezes Watch HR.
+            if prefersEquipmentHeartRate && !bluetoothManager.hasDirectHeartRateOutput { return }
+            prefersEquipmentHeartRate = false
             DispatchQueue.main.async {
                 self.heartRate = bpm
                 self.lastHeartRateIsFromWatch = true
                 if !self.isWorkoutPaused { self.statsTracker.recordHeartRate(bpm) }
                 if self.isWorkoutActive { self.sendCompanionSnapshot() }
             }
+            bluetoothManager.sendWatchHeartRate(bpm)
             hkManager.addHeartRateSample(bpm)
         }
     }

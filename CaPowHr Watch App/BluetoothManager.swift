@@ -13,9 +13,13 @@ enum BluetoothUUIDs {
         static let cyclingSpeedCadence = CBUUID(string: "1816")
         /// Fitness Machine Service (0x1826)
         static let fitnessMachine = CBUUID(string: "1826")
+        /// Grupetto inbound Heart Rate Input Service (discovered after connect; not advertised)
+        static let grupettoHeartRateInput = CBUUID(string: HeartRateFrame.UUIDString.grupettoHeartRateService)
 
         /// All cycling-related services for scanning
         static let allCycling: [CBUUID] = [cyclingPower, cyclingSpeedCadence, fitnessMachine]
+        /// All services requested after connecting (includes unadvertised Grupetto HR input)
+        static let discovery: [CBUUID] = allCycling + [grupettoHeartRateInput]
     }
 
     enum Characteristic {
@@ -33,6 +37,8 @@ enum BluetoothUUIDs {
         static let fitnessMachineControlPoint = CBUUID(string: "2AD9")
         /// FTMS Fitness Machine Status (0x2ADA)
         static let fitnessMachineStatus = CBUUID(string: "2ADA")
+        /// Grupetto inbound Heart Rate Write characteristic (7A4C0002)
+        static let grupettoHeartRateWrite = CBUUID(string: HeartRateFrame.UUIDString.grupettoHeartRateWrite)
     }
 }
 
@@ -123,6 +129,26 @@ final class BluetoothManager: NSObject {
 
     /// Control Point characteristic per peripheral, once discovered.
     private var controlPoints: [UUID: CBCharacteristic] = [:]
+    /// Grupetto inbound Heart Rate Write characteristic (7A4C0002) per peripheral, once discovered.
+    private var grupettoHeartRateCharacteristics: [UUID: CBCharacteristic] = [:]
+
+    /// True when at least one connected peripheral exposes Grupetto's direct HR input (`7A4C0002`).
+    var hasDirectHeartRateOutput: Bool { !grupettoHeartRateCharacteristics.isEmpty }
+
+    /// Sends Watch-measured heart rate directly to any connected peripheral that
+    /// exposes Grupetto's `HeartRateInputService` (`7A4C0002`).
+    func sendWatchHeartRate(_ bpm: Double) {
+        guard !grupettoHeartRateCharacteristics.isEmpty,
+              let payload = HeartRateFrame.encodeGrupetto(bpm: bpm) else { return }
+        for peripheral in connectedPeripherals {
+            guard let characteristic = grupettoHeartRateCharacteristics[peripheral.identifier] else { continue }
+            let writeType: CBCharacteristicWriteType = characteristic.properties.contains(.writeWithoutResponse)
+                ? .withoutResponse
+                : .withResponse
+            BluetoothLogManager.shared.logTX(payload, characteristic: characteristic, peripheral: peripheral)
+            peripheral.writeValue(payload, for: characteristic, type: writeType)
+        }
+    }
 
     // CSC cadence tracking (for wrap-safe cadence deltas)
     private var cscLastCrankTime: UInt16 = 0
@@ -196,6 +222,8 @@ final class BluetoothManager: NSObject {
         for p in connectingPeripherals { centralManager.cancelPeripheralConnection(p) }
         connectedPeripherals.removeAll()
         connectingPeripherals.removeAll()
+        controlPoints.removeAll()
+        grupettoHeartRateCharacteristics.removeAll()
         peripheralNameCache.removeAll()
         resetCSCState()
         delegate?.btDidUpdateConnectedDevices([])
@@ -328,9 +356,9 @@ extension BluetoothManager: CBCentralManagerDelegate {
         delegate?.btDidUpdateConnectedDevices(connectedPeripherals.map { cachedDisplayName(for: $0) })
         let deviceType = detectedDeviceTypes[peripheral.identifier] ?? .unknown
         delegate?.btDidConnectDevice(id: peripheral.identifier, name: name, deviceType: deviceType)
-        // Discover the services we care about; then characteristics
+        // Discover the services we care about (including unadvertised Grupetto HR input); then characteristics
         peripheral.delegate = self
-        peripheral.discoverServices(BluetoothUUIDs.Service.allCycling)
+        peripheral.discoverServices(BluetoothUUIDs.Service.discovery)
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
@@ -352,6 +380,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
         if let idx = connectedPeripherals.firstIndex(of: peripheral) { connectedPeripherals.remove(at: idx) }
         if let idx = connectingPeripherals.firstIndex(of: peripheral) { connectingPeripherals.remove(at: idx) }
         controlPoints.removeValue(forKey: peripheral.identifier)
+        grupettoHeartRateCharacteristics.removeValue(forKey: peripheral.identifier)
         resetCSCState()
         delegate?.btDidDisconnect(name: name, error: error)
         delegate?.btDidUpdateConnectedDevices(connectedPeripherals.map { cachedDisplayName(for: $0) })
@@ -423,6 +452,8 @@ extension BluetoothManager: CBPeripheralDelegate {
                 BluetoothUUIDs.Characteristic.fitnessMachineControlPoint,
                 BluetoothUUIDs.Characteristic.fitnessMachineStatus
             ]
+        case BluetoothUUIDs.Service.grupettoHeartRateInput:
+            return [BluetoothUUIDs.Characteristic.grupettoHeartRateWrite]
         default:
             return nil
         }
@@ -443,6 +474,11 @@ extension BluetoothManager: CBPeripheralDelegate {
         for characteristic in characteristics {
             print("Discovered characteristic: \(characteristic.uuid)")
             BluetoothLogManager.shared.logDidDiscoverCharacteristic(characteristic, service: service, peripheral: peripheral)
+            if characteristic.uuid == BluetoothUUIDs.Characteristic.grupettoHeartRateWrite {
+                grupettoHeartRateCharacteristics[peripheral.identifier] = characteristic
+                print("Grupetto direct HR input ready on \(cachedDisplayName(for: peripheral))")
+                continue
+            }
             if characteristic.uuid == BluetoothUUIDs.Characteristic.powerMeasurement ||
                characteristic.uuid == BluetoothUUIDs.Characteristic.cscMeasurement ||
                characteristic.uuid == BluetoothUUIDs.Characteristic.indoorBikeData ||
@@ -495,7 +531,11 @@ extension BluetoothManager: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         if let error {
-            print("Control point write error: \(error.localizedDescription)")
+            if characteristic.uuid == BluetoothUUIDs.Characteristic.grupettoHeartRateWrite {
+                print("Grupetto HR write error: \(error.localizedDescription)")
+            } else {
+                print("Control point write error: \(error.localizedDescription)")
+            }
         }
     }
 

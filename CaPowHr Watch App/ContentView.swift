@@ -55,8 +55,11 @@ struct ContentView: View {
                 )
             }
             
-            Spacer()
+            if !workoutManager.isShowingWorkoutSummary && !workoutManager.isAwaitingSave {
+                Spacer(minLength: 0)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             workoutManager.requestHealthKitAuthorization()
         }

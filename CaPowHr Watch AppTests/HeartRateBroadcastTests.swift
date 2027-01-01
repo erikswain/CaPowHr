@@ -46,6 +46,18 @@ struct HeartRateBroadcastTests {
         #expect(HeartRateFrame.bodySensorLocationWrist == Data([0x02]))
     }
 
+    @Test func grupettoEncoderValidatesRangeAndEncodesStandardFrame() {
+        #expect(HeartRateFrame.encodeGrupetto(bpm: 142.4) == Data([0x00, 142]))
+        #expect(HeartRateFrame.encodeGrupetto(bpm: 25) == Data([0x00, 25]))
+        #expect(HeartRateFrame.encodeGrupetto(bpm: 250) == Data([0x00, 250]))
+        #expect(HeartRateFrame.encodeGrupetto(bpm: 24) == nil)
+        #expect(HeartRateFrame.encodeGrupetto(bpm: 251) == nil)
+        #expect(HeartRateFrame.encodeGrupetto(bpm: .nan) == nil)
+        #expect(HeartRateFrame.encodeGrupetto(bpm: .infinity) == nil)
+        #expect(HeartRateFrame.UUIDString.grupettoHeartRateService == "7A4C0001-8C3D-4E5B-9F12-3A6B7C8D9E0F")
+        #expect(HeartRateFrame.UUIDString.grupettoHeartRateWrite == "7A4C0002-8C3D-4E5B-9F12-3A6B7C8D9E0F")
+    }
+
     // MARK: - HeartRateBroadcastPolicy
 
     @Test func disabledAlwaysStops() {

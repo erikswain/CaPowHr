@@ -72,30 +72,36 @@ struct WorkoutSummaryView: View {
     @State private var fitExportURL: URL?
     @State private var exportError: String?
 
+    private var statColumns: [GridItem] {
+        [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
-                Text("Workout Summary")
+            VStack(spacing: 6) {
+                Text("Summary")
                     .font(.headline)
                     .fontWeight(.bold)
 
-                summaryRow("Duration", DurationFormatter.hoursMinutesSeconds(summary.durationSeconds))
-                summaryRow("Distance", formattedDistance)
-                if let hr = summary.averageHeartRate, hr > 0 {
-                    summaryRow("Avg HR", "\(Int(hr)) bpm")
-                }
-                if let power = summary.averagePower, power > 0 {
-                    summaryRow("Avg Power", "\(Int(power)) W")
-                }
-                if let cadence = summary.averageCadence, cadence > 0 {
-                    summaryRow("Avg Cadence", "\(Int(cadence)) rpm")
-                }
-                if !summary.laps.isEmpty {
-                    summaryRow("Laps", "\(summary.laps.count)")
+                LazyVGrid(columns: statColumns, spacing: 6) {
+                    summaryCard("Duration", DurationFormatter.hoursMinutesSeconds(summary.durationSeconds))
+                    summaryCard("Distance", formattedDistance)
+                    if let hr = summary.averageHeartRate, hr > 0 {
+                        summaryCard("Avg HR", "\(Int(hr)) bpm")
+                    }
+                    if let power = summary.averagePower, power > 0 {
+                        summaryCard("Avg Power", "\(Int(power)) W")
+                    }
+                    if let cadence = summary.averageCadence, cadence > 0 {
+                        summaryCard("Cadence", "\(Int(cadence)) rpm")
+                    }
+                    if !summary.laps.isEmpty {
+                        summaryCard("Laps", "\(summary.laps.count)")
+                    }
                 }
 
                 if summary.isDisplayOnlyMode {
-                    Text("Display-only mode — workout will not be saved to Health.")
+                    Text("Display-only — not saved to Health.")
                         .font(.caption2)
                         .foregroundColor(.orange)
                         .multilineTextAlignment(.center)
@@ -108,29 +114,52 @@ struct WorkoutSummaryView: View {
                             .foregroundColor(.red)
                     }
 
-                    Button("Export FIT File") {
-                        exportFIT()
-                    }
-                    .font(.caption)
+                    HStack(spacing: 6) {
+                        Button("Export FIT") {
+                            exportFIT()
+                        }
+                        .font(.caption2)
+                        .buttonStyle(.bordered)
 
-                    if let fitExportURL {
-                        ShareLink(item: fitExportURL) {
-                            Text("Share FIT")
-                                .font(.caption)
+                        if let fitExportURL {
+                            ShareLink(item: fitExportURL) {
+                                Text("Share")
+                                    .font(.caption2)
+                            }
+                            .buttonStyle(.bordered)
                         }
                     }
                 }
 
-                Button("Save Workout") { onSave() }
-                    .font(.headline)
-                    .fontWeight(.bold)
-                    .foregroundColor(.green)
+                Spacer(minLength: 4)
 
-                Button("Discard Workout", role: .destructive) { onDiscard() }
-                    .font(.headline)
+                HStack(spacing: 8) {
+                    Button(role: .destructive) {
+                        onDiscard()
+                    } label: {
+                        Text("Discard")
+                            .font(.footnote.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
+                        onSave()
+                    } label: {
+                        Text("Save")
+                            .font(.footnote.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var formattedDistance: String {
@@ -138,16 +167,22 @@ struct WorkoutSummaryView: View {
         return "\(formatted.value) \(formatted.unit)"
     }
 
-    private func summaryRow(_ title: String, _ value: String) -> some View {
-        HStack {
+    private func summaryCard(_ title: String, _ value: String) -> some View {
+        VStack(spacing: 1) {
             Text(title)
-                .font(.caption)
+                .font(.caption2)
                 .foregroundColor(.secondary)
-            Spacer()
+                .lineLimit(1)
             Text(value)
-                .font(.caption)
-                .fontWeight(.semibold)
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 5)
+        .padding(.horizontal, 4)
+        .background(Color.gray.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func exportFIT() {
