@@ -789,7 +789,7 @@
 				INFOPLIST_FILE = CaPowHr/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Tach;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Tach broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Tach broadcasts your Apple Watch heart rate over Bluetooth so compatible indoor bikes, trainers, and head units can read it as a standard heart rate monitor during rides.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tach reads your cycling workouts, power and FTP to set your power zones.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tach starts and shows indoor workouts recorded by your Apple Watch.";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -813,7 +813,7 @@
 				INFOPLIST_FILE = CaPowHr/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Tach;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Tach broadcasts your Apple Watch heart rate over Bluetooth so indoor bikes, head units, and apps like Grupetto can read it as a standard heart rate monitor during rides.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Tach broadcasts your Apple Watch heart rate over Bluetooth so compatible indoor bikes, trainers, and head units can read it as a standard heart rate monitor during rides.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tach reads your cycling workouts, power and FTP to set your power zones.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Tach starts and shows indoor workouts recorded by your Apple Watch.";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;

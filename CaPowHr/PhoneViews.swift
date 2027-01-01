@@ -103,7 +103,7 @@ struct StartView: View {
                 isEnabled: $session.isHeartRateBroadcastEnabled,
                 broadcaster: session.hrBroadcaster,
                 waitingReason: nil,
-                subtitle: "Optional fallback: broadcasts Watch HR over BLE (0x180D) during rides. Watch sends HR directly to Grupetto automatically."
+                subtitle: "Optional fallback: broadcasts Watch HR over BLE (0x180D) during rides. Compatible trainers receive Watch HR directly."
             )
             .padding(.top, 8)
             Text(BuildInfo.displayString)

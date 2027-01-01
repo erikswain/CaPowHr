@@ -476,7 +476,7 @@ extension BluetoothManager: CBPeripheralDelegate {
             BluetoothLogManager.shared.logDidDiscoverCharacteristic(characteristic, service: service, peripheral: peripheral)
             if characteristic.uuid == BluetoothUUIDs.Characteristic.grupettoHeartRateWrite {
                 grupettoHeartRateCharacteristics[peripheral.identifier] = characteristic
-                print("Grupetto direct HR input ready on \(cachedDisplayName(for: peripheral))")
+                print("Direct HR input ready on \(cachedDisplayName(for: peripheral))")
                 continue
             }
             if characteristic.uuid == BluetoothUUIDs.Characteristic.powerMeasurement ||
@@ -532,7 +532,7 @@ extension BluetoothManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         if let error {
             if characteristic.uuid == BluetoothUUIDs.Characteristic.grupettoHeartRateWrite {
-                print("Grupetto HR write error: \(error.localizedDescription)")
+                print("Direct HR write error: \(error.localizedDescription)")
             } else {
                 print("Control point write error: \(error.localizedDescription)")
             }
